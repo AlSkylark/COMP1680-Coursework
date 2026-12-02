@@ -34,9 +34,17 @@ int main(int argc, char *argv[])
         return 1;
     }
 
-    printf("--- 2D Jacobi Solver ---\n");
-    printf("Grid size (interior): %d x %d\n", nx, ny);
-    printf("Tolerance: %g\n\n", tol);
+    if (argc > 4 && strcmp(argv[4], "-wop") == 0)
+    {
+        withPrinting = FALSE;
+    }
+
+    if (withPrinting == TRUE)
+    {
+        printf("--- 2D Jacobi Solver ---\n");
+        printf("Grid size (interior): %d x %d\n", nx, ny);
+        printf("Tolerance: %g\n\n", tol);
+    }
 
     // ASK TEACHER ABOUT CORNERS!!
     //  Initial guess for all interior points
@@ -109,25 +117,20 @@ int main(int argc, char *argv[])
     }
     // finish
     end = omp_get_wtime();
-
-    if (difmax > tol)
-    {
-        printf("Reached the iteration limit (%d) with a final max difference of %g\n", iter, difmax);
-    }
-    else
-    {
-        printf("Solver converged in %d iterations with a final max difference of %g\n", iter, difmax);
-    }
-
-    printf("It took %.9f seconds to execute. \n", end - start);
-
-    if (argc > 4 && strcmp(argv[4], "-wop") == 0)
-    {
-        withPrinting = FALSE;
-    }
+    double elapsed = end - start;
 
     if (withPrinting == TRUE)
     {
+        if (difmax > tol)
+        {
+            printf("Reached the iteration limit (%d) with a final max difference of %g\n", iter, difmax);
+        }
+        else
+        {
+            printf("Solver converged in %d iterations with a final max difference of %g\n", iter, difmax);
+        }
+
+        printf("It took %.9f seconds to execute. \n", elapsed);
         printf("\n--- Final Temperature ---\n");
         for (int i = 0; i < nx + 2; i++)
         {
@@ -137,6 +140,10 @@ int main(int argc, char *argv[])
             }
             printf("\n");
         }
+    }
+    else
+    {
+        printf("i=%d,dif=%g,tol=%g,t=%.9f", iter, difmax, tol, elapsed);
     }
 
     free(t);
