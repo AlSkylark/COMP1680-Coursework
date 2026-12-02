@@ -5,6 +5,11 @@
 #include <omp.h>
 
 #define MAX_ITER 2000000
+typedef enum
+{
+    FALSE,
+    TRUE
+} BOOLEAN;
 
 int main(int argc, char *argv[])
 {
@@ -15,7 +20,7 @@ int main(int argc, char *argv[])
         return 1;
     }
 
-    bool withPrinting = true;
+    BOOLEAN withPrinting = TRUE;
 
     const int nx = atoi(argv[1]);
     const int ny = atoi(argv[2]);
@@ -118,10 +123,10 @@ int main(int argc, char *argv[])
 
     if (argc > 4 && strcmp(argv[4], "-wop") == 0)
     {
-        withPrinting = false;
+        withPrinting = FALSE;
     }
 
-    if (withPrinting)
+    if (withPrinting == TRUE)
     {
         printf("\n--- Final Temperature ---\n");
         for (int i = 0; i < nx + 2; i++)
