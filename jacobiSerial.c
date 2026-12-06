@@ -143,7 +143,7 @@ int main(int argc, char *argv[])
     }
     else
     {
-        printf("i=%d,dif=%g,tol=%g,t=%.9f", iter, difmax, tol, elapsed);
+        printf("i=%d,dif=%g,tol=%g,t=%.9f\n", iter, difmax, tol, elapsed);
     }
 
     free(t);
