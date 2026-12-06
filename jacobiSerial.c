@@ -4,7 +4,8 @@
 #include <string.h>
 #include <omp.h>
 
-#define MAX_ITER 2000000
+#define MAX_ITER 2e6 // 2,000,000
+
 typedef enum
 {
     FALSE,
@@ -16,11 +17,12 @@ int main(int argc, char *argv[])
 
     if (argc < 4 || strcmp(argv[1], "-h") == 0 || strcmp(argv[1], "--help") == 0)
     {
-        fprintf(stderr, "Usage: %s <nx> <ny> <tolerance> <OPTIONAL -wop (without printing result)>\n", argv[0]);
+        fprintf(stderr, "Usage: %s <nx> <ny> <tolerance> <OPTIONAL -wop (without printing result)> <OPTIONAL -wg (with Gauss-Seidel)>\n", argv[0]);
         return 1;
     }
 
     BOOLEAN withPrinting = TRUE;
+    BOOLEAN withGauss = FALSE;
 
     const int nx = atoi(argv[1]);
     const int ny = atoi(argv[2]);
@@ -34,9 +36,17 @@ int main(int argc, char *argv[])
         return 1;
     }
 
-    if (argc > 4 && strcmp(argv[4], "-wop") == 0)
+    // check extra args
+    for (int i = 4; i < argc; i++)
     {
-        withPrinting = FALSE;
+        if (strcmp(argv[i], "-wop") == 0)
+        {
+            withPrinting = FALSE;
+        }
+        else if (strcmp(argv[i], "-wg") == 0)
+        {
+            withGauss = TRUE;
+        }
     }
 
     if (withPrinting == TRUE)
@@ -46,7 +56,6 @@ int main(int argc, char *argv[])
         printf("Tolerance: %g\n\n", tol);
     }
 
-    // ASK TEACHER ABOUT CORNERS!!
     //  Initial guess for all interior points
     for (int i = 0; i < nx + 2; i++)
     {
@@ -57,22 +66,16 @@ int main(int argc, char *argv[])
     }
 
     // Set boundary conditions
-    for (int i = 0; i <= nx + 1; i++)
+    for (int i = 1; i <= nx + 1; i++)
     {
         t[i][0] = 30.0;      // left
         t[i][ny + 1] = 28.0; // right
     }
-    for (int j = 1; j <= ny; j++)
+    for (int j = 0; j <= ny; j++)
     {
         t[0][j] = 15.0;     // top
         t[nx + 1][j] = 5.0; // bottom
     }
-
-    // Zero all corners
-    // t[0][0] = 0;
-    // t[0][ny + 1] = 0;
-    // t[nx + 1][0] = 0;
-    // t[nx + 1][ny + 1] = 0;
 
     int iter = 0;
     double difmax = 1e6; // 1,000,000
@@ -86,32 +89,53 @@ int main(int argc, char *argv[])
     {
         iter++;
 
-        for (int i = 1; i <= nx; i++)
-        {
-            for (int j = 1; j <= ny; j++)
+        if (!withGauss)
+        { // Jacobi
+            for (int i = 1; i <= nx; i++)
             {
-                tnew[i][j] = (t[i - 1][j] + t[i + 1][j] + t[i][j - 1] + t[i][j + 1]) / 4.0;
-            }
-        }
-
-        difmax = 0.0;
-        for (int i = 1; i <= nx; i++)
-        {
-            for (int j = 1; j <= ny; j++)
-            {
-                double diff = fabs(tnew[i][j] - t[i][j]);
-                if (diff > difmax)
+                for (int j = 1; j <= ny; j++)
                 {
-                    difmax = diff;
+                    tnew[i][j] = (t[i - 1][j] + t[i + 1][j] + t[i][j - 1] + t[i][j + 1]) / 4.0;
+                }
+            }
+
+            difmax = 0.0;
+            for (int i = 1; i <= nx; i++)
+            {
+                for (int j = 1; j <= ny; j++)
+                {
+                    double diff = fabs(tnew[i][j] - t[i][j]);
+                    if (diff > difmax)
+                    {
+                        difmax = diff;
+                    }
+                }
+            }
+
+            for (int i = 1; i <= nx; i++)
+            {
+                for (int j = 1; j <= ny; j++)
+                {
+                    t[i][j] = tnew[i][j];
                 }
             }
         }
-
-        for (int i = 1; i <= nx; i++)
-        {
-            for (int j = 1; j <= ny; j++)
+        else
+        { // Gauss-Seidel
+            difmax = 0.0;
+            for (int i = 1; i <= nx; i++)
             {
-                t[i][j] = tnew[i][j];
+                for (int j = 1; j <= ny; j++)
+                {
+                    double current = t[i][j];
+                    t[i][j] = (t[i - 1][j] + t[i + 1][j] + t[i][j - 1] + t[i][j + 1]) / 4.0;
+
+                    double diff = fabs(t[i][j] - current);
+                    if (diff > difmax)
+                    {
+                        difmax = diff;
+                    }
+                }
             }
         }
     }
