@@ -17,6 +17,6 @@ for j in 0 1 2; do
     printf "Optimisation -O%d\n" "$j"
     gcc jacobiSerial.c -O$j -fopenmp -o jacobiSerial_${i}_O$j.out
     for k in {1..5}; do
-        srun ./jacobiSerial_${i}_O$j.out $i $i 0.0001 -wop 
+        srun ./jacobiSerial_${i}_O$j.out $i $i 0.001 -wop -wg 
     done
 done
