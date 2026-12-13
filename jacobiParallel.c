@@ -1,8 +1,8 @@
+#include <math.h>
+#include <omp.h>
 #include <stdio.h>
 #include <stdlib.h>
-#include <math.h>
 #include <string.h>
-#include <omp.h>
 
 #define MAX_ITER 2e6 // 2,000,000
 
@@ -15,15 +15,19 @@ typedef enum
 int main(int argc, char *argv[])
 {
 
-    if (argc < 4 || strcmp(argv[1], "-h") == 0 || strcmp(argv[1], "--help") == 0)
+    if (argc < 5 || strcmp(argv[1], "-h") == 0 || strcmp(argv[1], "--help") == 0)
     {
-        fprintf(stderr, "Usage: %s <nx> <ny> <tolerance> <OPTIONAL -wop (without printing result)> <OPTIONAL -wg (with Gauss-Seidel)>\n", argv[0]);
+        fprintf(stderr, "Usage: %s <nx> <ny> <tolerance> <nthreads> <OPTIONAL -wop (without printing result)> <OPTIONAL -wg (with Gauss-Seidel)>\n", argv[0]);
         return 1;
     }
 
     const int nx = atoi(argv[1]);
     const int ny = atoi(argv[2]);
     const double tol = atof(argv[3]);
+
+    // thread allocation
+    const int nthreads = atoi(argv[4]);
+    omp_set_num_threads(nthreads);
 
     double (*t)[ny + 2] = malloc((nx + 2) * sizeof *t);
     double (*tnew)[ny + 2] = malloc((nx + 2) * sizeof *tnew);
@@ -36,7 +40,7 @@ int main(int argc, char *argv[])
     BOOLEAN withPrinting = TRUE;
     BOOLEAN withGauss = FALSE;
 
-    for (int i = 4; i < argc; i++)
+    for (int i = 5; i < argc; i++)
     {
         if (strcmp(argv[i], "-wop") == 0)
         {
@@ -83,61 +87,79 @@ int main(int argc, char *argv[])
     // Start timer
     start = omp_get_wtime();
 
-    // WE'LL NEED TO PARALLELISE THESE! (For Gauss-Seidel remember Red-Black strat)
     while (difmax > tol && iter < MAX_ITER)
     {
         iter++;
 
         if (!withGauss)
         { // Jacobi
-            // start parallel region
-            // parallel for
-            for (int i = 1; i <= nx; i++)
-            {
-                for (int j = 1; j <= ny; j++)
-                {
-                    tnew[i][j] = (t[i - 1][j] + t[i + 1][j] + t[i][j - 1] + t[i][j + 1]) / 4.0;
-                }
-            }
-
-            // parallel for with reducer, might be able to skip the third loop
             difmax = 0.0;
-            for (int i = 1; i <= nx; i++)
+            #pragma omp parallel default(shared)
             {
-                for (int j = 1; j <= ny; j++)
+                #pragma omp for schedule(static) reduction(max : difmax)
+                for (int i = 1; i <= nx; i++)
                 {
-                    double diff = fabs(tnew[i][j] - t[i][j]);
-                    if (diff > difmax)
+                    for (int j = 1; j <= ny; j++)
                     {
-                        difmax = diff;
+                        tnew[i][j] = (t[i - 1][j] + t[i + 1][j] + t[i][j - 1] + t[i][j + 1]) / 4.0;
+                        double diff = fabs(tnew[i][j] - t[i][j]);
+                        if (diff > difmax)
+                        {
+                            difmax = diff;
+                        }
                     }
                 }
-            }
 
-            for (int i = 1; i <= nx; i++)
-            {
-                for (int j = 1; j <= ny; j++)
+                #pragma omp for schedule(static)
+                for (int i = 1; i <= nx; i++)
                 {
-                    t[i][j] = tnew[i][j];
+                    for (int j = 1; j <= ny; j++)
+                    {
+                        t[i][j] = tnew[i][j];
+                    }
                 }
             }
         }
         else
         { // Gauss-Seidel
-            // parallel region
-            // parallel for 2x one for red, one for black + reducer on black
             difmax = 0.0;
-            for (int i = 1; i <= nx; i++)
+            #pragma omp parallel default(shared)
             {
-                for (int j = 1; j <= ny; j++)
+                //red
+                #pragma omp for schedule(static) reduction(max:difmax)
+                for (int i = 1; i <= nx; i++)
                 {
-                    double current = t[i][j];
-                    t[i][j] = (t[i - 1][j] + t[i + 1][j] + t[i][j - 1] + t[i][j + 1]) / 4.0;
-
-                    double diff = fabs(t[i][j] - current);
-                    if (diff > difmax)
+                    for (int j = 1; j <= ny; j++)
                     {
-                        difmax = diff;
+                        if((i + j) % 2 == 0){
+                            double current = t[i][j];
+                            t[i][j] = (t[i - 1][j] + t[i + 1][j] + t[i][j - 1] + t[i][j + 1]) / 4.0;
+        
+                            double diff = fabs(t[i][j] - current);
+                            if (diff > difmax)
+                            {
+                                difmax = diff;
+                            }
+                        }
+                    }
+                }
+
+                //black
+                #pragma omp for schedule(static) reduction(max:difmax)
+                for (int i = 1; i <= nx; i++)
+                {
+                    for (int j = 1; j <= ny; j++)
+                    {
+                        if((i + j) % 2 != 0){
+                            double current = t[i][j];
+                            t[i][j] = (t[i - 1][j] + t[i + 1][j] + t[i][j - 1] + t[i][j + 1]) / 4.0;
+        
+                            double diff = fabs(t[i][j] - current);
+                            if (diff > difmax)
+                            {
+                                difmax = diff;
+                            }
+                        }
                     }
                 }
             }
