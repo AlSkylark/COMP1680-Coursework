@@ -1,0 +1,22 @@
+#!/bin/bash
+#
+#SBATCH --job-name=Jacobi_p
+#SBATCH --output=./Jacobi_p_%a.txt
+#SBATCH --cpus-per-task=1
+#SBATCH --ntasks=1
+#SBATCH --nodes=1
+#SBATCH --partition=COMP1680-omp
+#SBATCH --time=04:00:00
+#SBATCH --array=0-3
+
+sizes=(200 500 1000 2000)
+i=${sizes[$SLURM_ARRAY_TASK_ID]}
+
+printf "Size %dx%d on %s\n" "$i" "$i" "$SLURMD_NODENAME"
+for j in 0 1 2; do
+    printf "Optimisation -O%d\n" "$j"
+    gcc jacobiParallel.c -O$j -fopenmp -o jacobiParallel_${i}_O$j.out
+    for k in {1..5}; do
+        srun ./jacobiParallel_${i}_O$j.out $i $i 0.0001 -wop 
+    done
+done

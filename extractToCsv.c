@@ -18,7 +18,7 @@ int containsGs(char *toSearch, char *toFind)
 int main(int argc, char *argv[])
 {
     FILE *newFile;
-    newFile = fopen("results.csv", "w");
+    newFile = fopen("results_p.csv", "w");
     // size, optimisation, algorithm, iterations, difference, tolerance, time
     fprintf(newFile, "size,optimisation,algorithm,iterations,difference,tolerance,time\n");
 

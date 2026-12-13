@@ -21,9 +21,6 @@ int main(int argc, char *argv[])
         return 1;
     }
 
-    BOOLEAN withPrinting = TRUE;
-    BOOLEAN withGauss = FALSE;
-
     const int nx = atoi(argv[1]);
     const int ny = atoi(argv[2]);
     const double tol = atof(argv[3]);
@@ -36,7 +33,9 @@ int main(int argc, char *argv[])
         return 1;
     }
 
-    // check extra args
+    BOOLEAN withPrinting = TRUE;
+    BOOLEAN withGauss = FALSE;
+
     for (int i = 4; i < argc; i++)
     {
         if (strcmp(argv[i], "-wop") == 0)
@@ -84,7 +83,6 @@ int main(int argc, char *argv[])
     // Start timer
     start = omp_get_wtime();
 
-    // we'll need to parallelise this most likely
     while (difmax > tol && iter < MAX_ITER)
     {
         iter++;
@@ -139,7 +137,8 @@ int main(int argc, char *argv[])
             }
         }
     }
-    // finish
+
+    // finish timer
     end = omp_get_wtime();
     double elapsed = end - start;
 
