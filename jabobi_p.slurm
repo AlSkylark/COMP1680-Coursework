@@ -16,7 +16,10 @@ printf "Size %dx%d on %s\n" "$i" "$i" "$SLURMD_NODENAME"
 for j in 0 1 2; do
     printf "Optimisation -O%d\n" "$j"
     gcc jacobiParallel.c -O$j -fopenmp -o jacobiParallel_${i}_O$j.out
-    for k in {1..5}; do
-        srun ./jacobiParallel_${i}_O$j.out $i $i 0.0001 -wop 
+    for n in 1 2 4 8; do
+        printf "Threads %d\n" "$n"
+        for k in {1..5}; do
+            srun ./jacobiParallel_${i}_O$j.out $i $i 0.0001 $n -wop 
+        done
     done
 done
