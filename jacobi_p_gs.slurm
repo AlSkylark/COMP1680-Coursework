@@ -2,7 +2,7 @@
 #
 #SBATCH --job-name=Jacobi_p_gs
 #SBATCH --output=./Jacobi_p_%a_gs.txt
-#SBATCH --cpus-per-task=1
+#SBATCH --cpus-per-task=8
 #SBATCH --ntasks=1
 #SBATCH --nodes=1
 #SBATCH --partition=COMP1680-omp
@@ -19,7 +19,7 @@ for j in 0 1 2; do
     for n in 1 2 4 8; do
         printf "Threads %d\n" "$n"
         for k in {1..5}; do
-            srun ./jacobiParallel_${i}_O$j.out $i $i 0.0001 $n -wop -wg
+            srun --cpus-per-task=8 ./jacobiParallel_${i}_O$j.out $i $i 0.0001 $n -wop -wg
         done
     done
 done
