@@ -1,0 +1,402 @@
+\usepackage{graphicx} % Required for inserting images
+\usepackage[a4paper, margin=2.5cm]{geometry}
+\usepackage{amsmath, amssymb, amsfonts}
+\usepackage{siunitx}
+\sisetup{output-exponent-marker=\ensuremath{\mathrm{e}}}
+
+\usepackage{parskip}
+\usepackage{setspace}
+\usepackage{adjustbox}
+\singlespacing
+\usepackage{float}
+\usepackage{multirow}
+\usepackage{threeparttable}
+\usepackage{tabularx}
+\usepackage[table]{xcolor}
+\usepackage{pgf, pgffor}
+
+% \heat{value} colours a cell from blue (5) to red (30)
+%contrast-y colors
+\definecolor{coldcolor}{HTML}{FFFFFF}
+\definecolor{hotcolor}{HTML}{B54114} 
+% \definecolor{coldcolor}{HTML}{bad5ff}
+% \definecolor{hotcolor}{HTML}{ffbaca}
+\definecolor{lightgrey}{HTML}{ededed}
+\newcommand{\heat}[1]{%
+  \pgfmathparse{100*(#1-5)/30}%
+  \edef\heatcolor{\noexpand\cellcolor{hotcolor!\pgfmathresult!coldcolor}}%
+  \heatcolor #1%
+}
+
+% append material to \jbody without expanding it
+\newcommand{\jadd}[1]{\xdef\jbody{\unexpanded\expandafter{\jbody}\unexpanded{#1}}}
+
+\newcommand{\jacobi}[4]{%
+  \gdef\jbody{}%
+  % count rows
+  \foreach \x [count=\n] in {#1}{\xdef\rows{\n}}%
+  % build the table body
+  \foreach \x [count=\i] in {#1}{%
+    \ifnum\i=1 \jadd{\hline}\fi
+    \ifnum\i=\rows\relax \jadd{\hline}\fi
+    % count columns in this row
+    \foreach \y [count=\c] in \x {\xdef\cols{\c}}%
+    \foreach \y [count=\j] in \x {%
+      % \heat{value} is stored with \y already expanded
+      \xdef\jbody{\unexpanded\expandafter{\jbody}\noexpand\heat{\y}}%
+      \ifnum\j=\cols\relax
+        \jadd{\\}%
+      \else
+        \jadd{&}%
+      \fi
+    }%
+    \ifnum\i=1 \jadd{\hline}\fi
+    \ifnum\i=\numexpr\rows-2\relax \jadd{\hline}\fi
+  }%
+  \begin{table}[H]
+    \centering
+    \begin{adjustbox}{max width=\textwidth}
+    \begin{tabular}{#2}
+      \jbody
+    \end{tabular}
+    \end{adjustbox}
+    \caption{#4}
+    \label{#3}
+  \end{table}%
+}
+
+
+\NewDocumentCommand{\code}{v}{%
+  \colorbox{lightgrey}{\texttt{#1}}%
+}
+
+\usepackage{bm}
+\usepackage{colortbl}
+\usepackage{listings}
+\usepackage{xcolor}
+
+% --- VS Code Light+ inspired palette ---
+\definecolor{vsControl}{HTML}{AF00DB}   % if/for/return   (purple)
+\definecolor{vsType}{HTML}{0000FF}      % int/void/static (blue)
+\definecolor{vsComment}{HTML}{008000}   % comments         (green)
+\definecolor{vsString}{HTML}{A31515}    % strings          (dark red)
+\definecolor{vsPreproc}{HTML}{7A3E9D}   % #include/#define (violet)
+\definecolor{vsFunc}{HTML}{795E26}      % library calls    (brown/gold)
+\definecolor{vsNumber}{HTML}{6E7781}    % line numbers
+\definecolor{backcolour}{HTML}{FAFAFA}
+\definecolor{framecolour}{HTML}{CCCCCC}
+
+\lstdefinestyle{cstyle}{
+    language=C,
+    backgroundcolor=\color{backcolour},
+    basicstyle=\ttfamily\footnotesize\color{black},
+    % Class 1: control flow (if, for, while, return...)
+    keywordstyle=\bfseries\color{vsControl},
+    % Class 2: types & storage (int, char, static, size_t...)
+    keywordstyle=[2]\color{vsType},
+    % Class 3: common library functions
+    keywordstyle=[3]\color{vsFunc},
+    commentstyle=\itshape\color{vsComment},
+    stringstyle=\color{vsString},
+    numberstyle=\tiny\color{vsNumber},
+    % Move type-ish keywords from class 1 to class 2
+    deletekeywords={char,double,float,int,long,short,signed,unsigned,void,
+                    const,static,struct,enum,union,typedef,volatile,extern,
+                    register,auto},
+    morekeywords=[2]{char,double,float,int,long,short,signed,unsigned,void,
+                     const,static,struct,enum,union,typedef,volatile,extern,
+                     register,auto,
+                     uint8_t,uint16_t,uint32_t,uint64_t,
+                     int8_t,int16_t,int32_t,int64_t,size_t,bool,FILE,NULL},
+    morekeywords=[3]{printf,scanf,fprintf,sprintf,snprintf,malloc,calloc,
+                     realloc,free,memcpy,memset,strlen,strcmp,strcpy,
+                     fopen,fclose,fgets,puts,putchar,getchar,exit},
+    % Preprocessor lines (#include, #define, ...)
+    moredelim=[l][\bfseries\color{vsPreproc}]{\#},
+    breakatwhitespace=false,
+    breaklines=true,
+    captionpos=b,
+    keepspaces=true,
+    numbers=left,
+    numbersep=8pt,
+    xleftmargin=1.5em,
+    showspaces=false,
+    showstringspaces=false,
+    showtabs=false,
+    tabsize=4,
+    frame=single,
+    rulecolor=\color{framecolour},
+    columns=fullflexible
+}
+
+\lstset{style=cstyle}
+
+% --- Extra colors for SLURM (reuses vsControl, vsComment, vsString, ... from before) ---
+\definecolor{slSbatch}{HTML}{B35000}   % #SBATCH directives (dark orange)
+\definecolor{slShebang}{HTML}{6E7781}  % #!/bin/bash       (gray)
+\definecolor{slVar}{HTML}{006B75}      % $VARIABLES        (dark teal)
+
+\lstdefinelanguage{slurm}{
+    sensitive=true,
+    alsoletter={\$},                   % lets $SLURM_JOB_ID be matched as one word
+    % Order matters: specific "#..." delimiters first, generic comment last
+    moredelim=[l][\bfseries\color{slShebang}]{\#!},
+    moredelim=[l][\bfseries\color{slSbatch}]{\#SBATCH},
+    morecomment=[l]{\#},
+    morestring=[b]",
+    morestring=[b]',
+    moredelim=[s][\color{slVar}]{\$\{}{\}},   % ${VAR}
+    % Class 1: shell control flow
+    morekeywords={if,then,else,elif,fi,for,while,until,do,done,case,esac,
+                  in,function,return,exit,export,source,local},
+    % Class 2: common commands
+    morekeywords=[2]{echo,cd,mkdir,cp,mv,rm,cat,ls,make,gcc,time,
+                     date,hostname,tee,sleep,wait,touch},
+    % Class 3: SLURM / HPC commands
+    morekeywords=[3]{srun,sbatch,squeue,scancel,sacct,salloc,module,
+                     mpirun,mpiexec},
+    % Class 4: SLURM environment variables
+    morekeywords=[4]{\$SLURM_JOB_ID,\$SLURM_JOB_NAME,\$SLURM_NTASKS,
+                     \$SLURM_NNODES,\$SLURM_CPUS_PER_TASK,\$SLURM_NODELIST,
+                     \$SLURM_SUBMIT_DIR,\$SLURM_ARRAY_TASK_ID,
+                     \$OMP_NUM_THREADS}
+}
+
+\lstdefinestyle{slurmstyle}{
+    style=cstyle,                     % inherit frame, numbers, background, etc.
+    language=slurm,
+    keywordstyle=\bfseries\color{vsControl},
+    keywordstyle=[2]\color{vsType},
+    keywordstyle=[3]\color{vsFunc},
+    keywordstyle=[4]\color{slVar},
+    commentstyle=\itshape\color{vsComment},
+    stringstyle=\color{vsString}
+}
+
+\usepackage{pgfplots}
+\pgfplotsset{compat=1.18}
+\usepgfplotslibrary{groupplots}
+
+% Load biblatex with the UK Harvard (Bath) style
+\usepackage[style=bath, backend=biber]{biblatex}
+\addbibresource{references.bib}
+\usepackage[hidelinks, breaklinks]{hyperref}
+\setcounter{biburllcpenalty}{7000}
+\setcounter{biburlucpenalty}{8000}
+\setcounter{biburlnumpenalty}{9000}
+
+% Optional: Cite Them Right uses "and" instead of "&" in citations/references
+\renewcommand*{\finalnamedelim}{\addspace and\space}
+
+
+\usepackage[most]{tcolorbox}
+
+\newtcolorbox{notebox}[1][Note]{
+    enhanced,
+    breakable,
+    colback=blue!5,
+    colframe=blue!60!black,
+    boxrule=0pt,
+    leftrule=3pt,
+    sharp corners,
+    left=8pt, right=8pt, top=6pt, bottom=6pt,
+    fonttitle=\bfseries,
+    coltitle=blue!60!black,
+    colbacktitle=blue!5,
+    title=#1,
+    attach title to upper={\par\smallskip},
+}
+
+\usepackage{titlesec}
+\setcounter{secnumdepth}{4}
+\titleformat{\paragraph}
+{\normalfont\normalsize\bfseries}{\theparagraph}{1em}{}
+\titlespacing*{\paragraph}
+{0pt}{3.25ex plus 1ex minus .2ex}{1.5ex plus .2ex}
+
+\usepackage{pdflscape}
+\usepackage{fancyhdr}
+
+\fancypagestyle{lscape}{%
+    \fancyhf{}%
+    \renewcommand{\headrulewidth}{0pt}%
+    \fancyfoot[C]{%
+        \begin{tikzpicture}[remember picture, overlay]
+            \node[rotate=90] at ([xshift=-1.5cm]current page.east) {\thepage};
+        \end{tikzpicture}%
+    }%
+}
+
+\tikzset{
+    jc0/.style={blue, thick, dotted, mark=square*, mark options={solid}},
+    jc1/.style={blue, thick, dashed, mark=square*, mark options={solid}},
+    jc2/.style={blue, thick, mark=square*},
+    gs0/.style={red, thick, dotted, mark=triangle*, mark options={solid}},
+    gs1/.style={red, thick, dashed, mark=triangle*, mark options={solid}},
+    gs2/.style={red, thick, mark=triangle*},
+    ideal/.style={black, ultra thick, dashed},
+}
+
+% \speedupline{style}{legend}{T_serial}{T_2}{T_4}{T_8}
+\newcommand{\speedupline}[6]{%
+    \addplot[#1] table[row sep=\\, y expr={#3/\thisrowno{1}}] {
+        2 #4 \\
+        4 #5 \\
+        8 #6 \\
+    };
+    \addlegendentry{#2}%
+}
+% \speedupline{style}{legend}{T_serial}{T_1}{T_2}{T_4}{T_8}
+\newcommand{\speeduplineextra}[7]{%
+    \addplot[#1] table[row sep=\\, y expr={#3/\thisrowno{1}}] {
+        1 #4 \\
+        2 #5 \\
+        4 #6 \\
+        8 #7 \\
+    };
+    \addlegendentry{#2}%
+}
+
+% \speedupfigure{size}{label}{\speedupline calls}
+\newcommand{\speedupfigure}[4]{%
+\begin{figure}[H]
+    \centering
+    \begin{threeparttable}
+    \begin{tikzpicture}
+    \begin{axis}[
+        width=\textwidth,
+        height=10cm,
+        xlabel={Number of threads},
+        ylabel={Speedup},
+        xtick={2,4,8},
+        xmin=1.5, xmax=8.5,
+        ymin=0,
+        grid=both,
+        minor grid style={gray!15},
+        major grid style={gray!40},
+        legend pos=north west,
+        legend cell align=left,
+        legend style={font=\footnotesize},
+        title = $#1$
+    ]
+    #3
+    \addplot[ideal, domain=2:8, samples=2] {x};
+    \addlegendentry{Ideal ($S_P = P$)}
+    \end{axis}
+    \end{tikzpicture}
+    \end{threeparttable}
+    \caption{#4}
+    \label{#2}
+\end{figure}%
+}
+
+\newcommand{\speedupfiguretwo}[4]{%
+\begin{figure}[H]
+    \centering
+    \begin{threeparttable}
+    \begin{tikzpicture}
+    \begin{axis}[
+        width=\textwidth,
+        xlabel={Number of threads},
+        ylabel={Speedup},
+        xtick={2,4,8},
+        xmin=1.5, xmax=8.5,
+        ymin=0,
+        grid=both,
+        minor grid style={gray!15},
+        major grid style={gray!40},
+        legend pos=north west,
+        legend cell align=left,
+        legend style={font=\footnotesize},
+        title = $#1$
+    ]
+    #3
+    \addplot[ideal, domain=2:8, samples=2] {x};
+    \addlegendentry{Ideal ($S_P = P$)}
+    \end{axis}
+    \end{tikzpicture}
+    \end{threeparttable}
+    \caption{#4}
+    \label{#2}
+\end{figure}%
+}
+
+% \overheadspeedupfigure{size}{label}{\speedupline calls}
+\newcommand{\overheadspeedupfigure}[4]{%
+\begin{figure}[H]
+    \centering
+    \begin{threeparttable}
+    \begin{tikzpicture}
+    \begin{axis}[
+        width=\textwidth,
+        height=9cm,
+        xlabel={Number of threads},
+        ylabel={Speedup},
+        xtick={1,2,4,8},
+        xmin=0.5, xmax=8.5,
+        ymode=log,
+        ymin=0.03, ymax=1.5,
+        ytick={0.05,0.1,0.25,0.5,1},
+        yticklabel style={/pgf/number format/fixed,
+                          /pgf/number format/precision=2},
+        yticklabel={\pgfmathparse{exp(\tick)}\pgfmathprintnumber{\pgfmathresult}},
+        grid=both,
+        minor grid style={gray!15},
+        major grid style={gray!40},
+        legend pos=south west,
+        legend cell align=left,
+        legend style={font=\footnotesize},
+    ]
+    #3
+    \addplot[ideal, domain=1:8, samples=2] {1};
+    \addlegendentry{Break-even ($S_P = 1$)}
+    \end{axis}
+    \end{tikzpicture}
+    \end{threeparttable}
+    \caption{#4}
+    \label{#2}
+\end{figure}%
+}
+
+
+% \efficiencyline{style}{legend}{T_1}{T_2}{T_4}{T_8}
+\newcommand{\efficiencyline}[6]{%
+    \addplot[#1] table[row sep=\\, y expr={(#3/\thisrowno{1})/\thisrowno{0}}] {
+        2 #4 \\
+        4 #5 \\
+        8 #6 \\
+    };
+    \addlegendentry{#2}%
+}
+
+\newcommand{\efficiency}[4]{%
+\begin{figure}[H]
+    \centering
+    \begin{threeparttable}
+    \begin{tikzpicture}
+    \begin{axis}[
+        width=\textwidth,
+        height=10cm,
+        xlabel={Number of threads},
+        ylabel={Efficiency},
+        xtick={2,4,8},
+        xmin=1.5, xmax=8.5,
+        ymin=0.4,
+        grid=both,
+        minor grid style={gray!15},
+        major grid style={gray!40},
+        legend pos=south west,
+        legend cell align=left,
+        legend style={font=\footnotesize},
+        title = $#1$
+    ]
+    #3
+    \addplot[ideal, domain=2:8, samples=2] {1};
+    \addlegendentry{Ideal ($E_P = 1$)}
+    \end{axis}
+    \end{tikzpicture}
+    \end{threeparttable}
+    \caption{#4}
+    \label{#2}
+\end{figure}%
+}

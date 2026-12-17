@@ -40,7 +40,7 @@
 \pagenumbering{arabic}
 
 \section{Introduction}
-The following document contains the two sections of work from the coursework specification that hope to demonstrate the knowledge acquired throughout this module around parallel programming and processing and cloud computing.
+The following document contains the two sections of work from the coursework specification that hope to demonstrate the knowledge acquired throughout this module around parallel programming and processing, and cloud computing.
 \section{Parallel programming}
 \subsection{Step 1 - Problem definition}
 \subsubsection{Preamble}
@@ -75,8 +75,9 @@ Thus, a trivial $5\times5$ problem (technically $7\times7$, since the sides are 
 }{|c|ccccc|c|}{tab:5by5}{$5\times5$ example}%
 
 \subsubsection{Code changes}
+
 \label{sec:scode}
-For this exercise, a script made in the C language (\code{jacobiSerial.c}) was provided with the basic code to perform these calculations. This is a serialised version that I have modified to accept the following parameters: 
+For this exercise, a script made in the C language (\code{jacobiSerial.c}) was provided with the basic code to perform these calculations. This is a serial code version that we have modified to accept the following parameters: 
 
 \begin{enumerate}
     \item \code{ny}  An integer representing the vertical size.
@@ -86,7 +87,7 @@ For this exercise, a script made in the C language (\code{jacobiSerial.c}) was p
     \item \code{-wg}  An \textit{optional} parameter that enables the usage of the Gauss-Seidel algorithm.
 \end{enumerate}
 
-Starting from the beginning, the modifications start by fixing an issue in the original code, a small bug with the \code{/} character that made the compiler think that the rest of the code was part of the \code{MAX_ITER} definition that define the maximum iterations to perform the calculations over. 
+The modifications start by fixing an issue in the original code, a small bug with the \code{/} character that made the compiler think that the rest of the code was part of the \code{MAX_ITER} definition that define the maximum iterations to perform the calculations over. 
 
 \begin{lstlisting}[style=cstyle, 
 caption=Original bug, 
@@ -95,7 +96,7 @@ firstnumber=5]
     #define MAX_ITER 2000   /
 \end{lstlisting}
 
-Not only did I remove the trailing \code{/} but also modified the limit to 2 million and added a helpful \code{BOOLEAN} typedef enum as working with the \code{bool} data type was not available in older versions of C, which made compiling it in the University of Greenwich's HPC, which had them by default, more difficult. 
+Not only did we remove the trailing \code{/} but also modified the limit to 2 million (which later on would prove quite excessive, see Table \ref{tab:parallel}) and added a helpful \code{BOOLEAN} \code{typedef enum} as working with the \code{bool} data type was not available in older versions of C, which made compiling it in the University of Greenwich's HPC (which uses them by default) more difficult. 
 \begin{lstlisting}[style=cstyle, 
 caption=Bug fix and BOOLEAN typedef, 
 label=lst:fix, 
@@ -109,7 +110,7 @@ firstnumber=7]
     } BOOLEAN;
 \end{lstlisting}
 
-Following that, I modified the help message when the wrong argument count is passed and added standard support for a \code{-h} or \code{--help} flag as the first argument to also display this message.  
+Following that, we modified the help message when the wrong argument count is passed and added standard support for a \code{-h} or \code{--help} flag as the first argument to also display this message.  
 \begin{lstlisting}[style=cstyle, 
 caption=Helpful message when passing arguments, 
 label=lst:help, 
@@ -121,7 +122,7 @@ firstnumber=18]
     }
 \end{lstlisting}
 
-Another change required by the exercise and to get better measurements was to disable printing to the console to get accurate results, to enable this I first added declarations for the \code{BOOLEAN} variable that would determine this. In this same block I also added support to toggle the Gauss-Seidel algorithm, in a similar fashion as the printing toggle, through arguments (\code{-wop} and \code{-wg} respectively) and checks.
+Another change required by the exercise and to get better measurements was to disable printing to the console to get accurate results, to enable this we first added declarations for the \code{BOOLEAN} variable that would determine this. In this same block we also added support to toggle the Gauss-Seidel algorithm, in a similar fashion as the printing toggle, through arguments (\code{-wop} and \code{-wg} respectively) and checks.
 \begin{lstlisting}[style=cstyle, 
 caption=Printing and Gauss-Seidel argument checks, 
 label=lst:checks, 
@@ -193,13 +194,13 @@ The code in Listing \ref{lst:logic} reflects the differences between the Jacobi 
     T^{(k+1)}_{i,j}=\frac{1}{4}\left(T^{(k)}_{i+1,j} + T^{(k)}_{i-1,j} + T^{(k)}_{i,j+1} + T^{(k)}_{i,j-1}\right)
 \end{equation}
     
-Where $T$ is the temperature at that point in the grid, where $i$ and $j$ represent the columns and $k$ is the current and next $k+1$ iteration step. Essentially, using the previous iteration calculated values, above, below, to the right and left to calculate the current temperature. Gauss-Seidel then, can be represented with the following equation:
+Where $T$ is the temperature at that point in the grid, $i$ and $j$ represent the columns, and $k$ is the current and next $k+1$ iteration step. Essentially, using the previous iteration calculated values, above, below, to the right and left to calculate the current temperature. Gauss-Seidel then, can be represented with the following equation:
 \begin{equation}
 \label{eq:gauss}
     T^{(k+1)}_{i,j}=\frac{1}{4}\left(T^{(k)}_{i+1,j} + T^{(k+1)}_{i-1,j} + T^{(k)}_{i,j+1} + T^{(k+1)}_{i,j-1}\right)
 \end{equation}
 
-Where the main difference is that Gauss-Seidel takes advantage of the previously calculated, in the same iteration, values for the above and to the left temperatures. Resulting in faster convergences at the expense of parallelisation, and, as we'll discover in Section \ref{sec:prelim}, computation speed. 
+Where the main difference is that Gauss-Seidel takes advantage of the previously calculated values, in the same iteration, for the above and to the left temperatures. Resulting in faster convergences at the expense of parallelisation, and, as we'll discover in Section \ref{sec:prelim}, computation speed at high optimisation levels. 
 \begin{lstlisting}[style=cstyle, 
 caption=Main logic, 
 label=lst:logic, 
@@ -295,6 +296,8 @@ escapeinside={(*@}{@*)}]
     double elapsed = end - start;
 \end{lstlisting}
 
+The code repository, with every file, script and set of raw results, screenshots, etc., as well as its commit history resides in \url{https://github.com/AlSkylark/COMP1680-Coursework}.
+
 \subsubsection{Observations}
 \label{sec:prelim}
 Running a simple test of $200\times200$ yields very interesting results, both with Jacobi and Gauss-Seidel and the different optimisation levels available to use using the GNU C Compiler (\code{gcc}). 
@@ -368,7 +371,7 @@ The rest of the code remains mostly the same with the big exception being the ma
 
 Starting with the Jacobi implementation, the focus of this coursework, we can observe in Listing \ref{lst:pjacobi} that the main change has been the addition of the \code{#pragma} directives, a parallel region with \code{default(shared)} so that variables are treated as shared by default, saving us from listing \code{t}, \code{tnew}, \code{nx}, etc. explicitly. 
 
-This region surrounds the main code we saw in Listing \ref{lst:logic}. The main loop and the calculation of the difference has been merged together, something we could have done in the original version as well, but changed in the parallel version as we benefit more from not having an extra loop. 
+This region surrounds the main code we saw in Listing \ref{lst:logic}. The main loop and the calculation of the difference has been merged together, something we could have done in the original version as well, but changed in the parallel version as we benefit more from not having an extra loop.\footnote{This later proved to be a bad idea, it meant that our serial version's baseline measurements had a big difference in timings than that of the parallelised version running on 1 thread. Fortunately, this was somewhat mitigated by the addition of absolute and relative speedups. See note in Section \ref{note:serial}}
 
 We placed this main loop under a \code{#pragma omp for} section, indicating OpenMP that this is what should be parallelised. We have also added a \code{reduction(max:difmax)} clause to the section which will perform the comparison of the bigger value between threads as they calculate their assigned load. The loads are assigned with \code{schedule(static)} balancing, as all operations are uniform across the entire grid, making partitioning them easier as no partition would incur in heavier operations than the other.
 \begin{lstlisting}[style=cstyle, 
@@ -459,9 +462,9 @@ firstnumber=123]
     }
 \end{lstlisting}
 
-An issue that arose during the parallelisation of Jacobi that blindsided me was the position of the \code{difmax} reset, which, in the serial code, was between the main calculation loop and the difference evaluation. This was not an issue in the serial code since it wasn't being used by multiple threads at once. However, in the parallel code we had to move this outside of the \code{#pragma parallel} region since it's a shared variable (and also a target for the reducer) used by all threads and thus, need to be reset before the threads are created so they all get the same initial value. Not doing so was causing undefined behavior (UB). 
+An issue that arose during the parallelisation of Jacobi that blindsided me was the position of the \code{difmax} reset, which, in the serial code, was between the main calculation loop and the difference evaluation. This was not an issue in the serial code since it wasn't being used by multiple threads at once. However, in the parallel code we had to move this outside of the \code{#pragma parallel} region since it is a shared variable (and also a target for the reducer) used by all threads and thus, needs to be reset before the threads are created so they all get the same initial value. Not doing so was causing undefined behavior (UB). 
 
-Another observation when we were modifying that came to mind when reasoning about the "copying" loop in Jacobi, where we copy \code{tnew} into \code{t}. The premise was simple, "can't we not skip this loop altogether by simply swapping the whole variable? After all, they are both the same size and type of array." And indeed, this is possible with something like the code in Listing \ref{lst:example}. However, a subtle bug arises if we only perform this swap and it's got to do with the way we initialised \code{tnew}, or rather the fact we didn't. We use \code{tnew} to write the new calculations however, until it hits that first "copy" loop its boundaries will remain at NULL (or rather, pointing at random addresses). The fix is simple, we initialise the \code{tnew} array alongside \code{t} like we do in Listing \ref{lst:boundary} with the same boundaries. 
+Another observation when we were modifying that came to mind when reasoning about the "copying" loop in Jacobi, where we copy \code{tnew} into \code{t}. The premise was simple, "can't we not skip this loop altogether by simply swapping the whole variable? After all, they are both the same size and type of array." And indeed, this is possible with something like the code in Listing \ref{lst:example}. However, a subtle bug arises if we only perform this swap and it is related to the way we initialised \code{tnew}, or rather the fact we did not. We use \code{tnew} to write the new calculations, however, until it hits that first "copy" loop its boundaries will remain at NULL (or rather, pointing at random addresses). The fix would be simple, we initialise the \code{tnew} array alongside \code{t} like we do in Listing \ref{lst:boundary} with the same boundaries. 
 
 Ultimately, we decided not to do this and leave the code relatively unchanged from the serial version to more easily highlight the parallel exercise, since we could have also done this in the original serial code.
 
@@ -472,6 +475,8 @@ label=lst:example]
     t = tnew;
     tnew = tmp;
 \end{lstlisting}
+
+The code repository, with every file, script and set of raw results, screenshots, etc., as well as its commit history resides in \url{https://github.com/AlSkylark/COMP1680-Coursework}.
 
 \subsubsection{Observations}
 We will perform a series of observations on a simple $12\times12$ grid. We will keep these measurements relatively simple as we will be providing a more robust set of performance tests in Section \ref{sec:3}. All tests will be run on programs generated with \code{-O2} compilation flags, with a tolerance of 0.0001 and run in the University of Greenwich's HPC's node \code{gm-hpc2-node027}. 
@@ -537,11 +542,11 @@ Table \ref{tab:12by12p2}, which displays the run on 2 threads, shows that, once 
   { 5.000,    5.000,    5.000,    5.000,    5.000,    5.000,   5.000, 5.000,  5.000,  5.000,  5.000,  5.000,  5.000,28.000},%
 }{|c|cccccccccccc|c|}{tab:12by12p2}{$12\times12$ parallel run with 2 threads}%
 
-The tests that follow show similar results, values, iterations, and difference is unchanging but, at 4 threads we are seeing 0.001241414 seconds of execution time and at 8 threads 0.002072176 seconds. This gives us a clear indication of how much threading can be a hindrance when parallelising unnecessarily or prematurely. Given a small set, parallelising this specific problem isn't an advisable option, by the time the program has finished partitioning the problem, setting up threads, joining them together, etc. The serial code would have finished. 
+The tests that follow show similar results, values, iterations, and difference is unchanging but, at 4 threads we are seeing 0.001241414 seconds of execution time and at 8 threads 0.002072176 seconds. This gives us a clear indication of how much threading can be a hindrance when parallelising unnecessarily or prematurely. Given a small set, parallelising this specific problem is not an advisable option, by the time the program has finished partitioning the problem, setting up threads, joining them together, etc. The serial code would have finished. 
 
 For completeness sake, we performed the same tests using the Gauss-Seidel algorithms and found similar results comparing serial code with parallel, and the differences in the number of threads.
 
-Our grid of values, naturally, display ever so slightly different as illustrated in Table \ref{tab:12by12gss}, which represents a serial run of a Gauss-Seidel solution, and the number of iterations has also changed, requiring fewer iterations to converge at 159 with a maximum difference of \num{9.48947e-05}. Clocking in at 0.000078035 seconds it was slightly faster than the serial version of Jacobi, however, with such a small size and quick test we cannot come to the conclusion that Gauss-Seidel is faster at optimisation \code{-O2}.
+Our grid, naturally, display ever so slightly different values as illustrated in Table \ref{tab:12by12gss}, which represents a serial run of a Gauss-Seidel solution. Tthe number of iterations has also changed, requiring fewer iterations to converge at 159 with a maximum difference of \num{9.48947e-05}. Clocking in at 0.000078035 seconds it was slightly faster than the serial version of Jacobi, however, with such a small size we cannot come to the conclusion that Gauss-Seidel is faster at optimisation \code{-O2}.
 \jacobi{%
 {15.000,15.000,15.000,15.000,15.000,15.000,15.000,15.000,15.000,15.000,15.000,15.000,15.000, 30.000},%
 {30.000,22.422,19.392,17.958,17.191,16.768,16.561,16.524,16.653,16.983,17.618,18.840,21.448, 28.000},%
@@ -559,7 +564,7 @@ Our grid of values, naturally, display ever so slightly different as illustrated
 {5.000 ,5.000 ,5.000 ,5.000 ,5.000 ,5.000 ,5.000 ,5.000 ,5.000 ,5.000 ,5.000 ,5.000 ,5.000 ,28.000},%
 }{|c|cccccccccccc|c|}{tab:12by12gss}{$12\times12$ Gauss-Seidel serial run}%
 
-This is interesting because, after running the parallel Red-Black Ordering version, we encounter slightly different numbers, even if Table \ref{tab:12by12gs1} shows us very similar values, it took it 157 iterations to converge with a maximum difference of \num{9.89558e-05}. At 1 thread it took 0.00030174 seconds to execute, which, once again, shows us that consistent overhead effect that bringing parallelism to a small set has on the run time. 
+After running the parallel Red-Black Ordering version, we encounter slightly different numbers, even if Table \ref{tab:12by12gs1} shows us very similar values, it took it 157 iterations to converge with a maximum difference of \num{9.89558e-05}. At 1 thread it took 0.00030174 seconds to execute, which, once again, shows us that consistent overhead effect that bringing parallelism to a small set has on the run time. 
 
 \jacobi{%
 {15.000,15.000,15.000,15.000,15.000,15.000,15.000,15.000,15.000,15.000,15.000,15.000,15.000, 30.000},%%
@@ -581,7 +586,7 @@ This is interesting because, after running the parallel Red-Black Ordering versi
 
 Perhaps more interestingly, we observed an execution time of 0.000559612 seconds for 2 threads, and 0.000903443 and 0.00137681 seconds for 4 and 8 threads respectively, which in contrast to the Jacobi version, we can see a slower rate of overhead slowdown for Red-Black.
 
-Putting all these observations together, Figure \ref{fig:12by12runtimes} shows us a clear slow down for both algorithms compared to their serial counterpart the more threads we introduce into the mix, which is par for the course given the overhead. However, once again, these are quick tests on a $12\times12$ grid, and whilst its a great size to illustrate the problem with parallelism overhead, any observation should be taken with a grain of salt, and any conclusion held until we run the appropriate performance tests that we will run in Section \ref{sec:3}.
+Putting all these observations together, Figure \ref{fig:12by12runtimes} shows us a clear slow down for both algorithms compared to their serial counterpart the more threads we introduce into the mix, which is par for the course given the overhead. However, once again, these are quick tests on a $12\times12$ grid, and whilst its a great size to illustrate the problem with parallelism overhead, any observation should be taken with a grain of salt, and any conclusion held until we run the appropriate performance tests that we will do in Section \ref{sec:3}.
 
 \begin{figure}[H]
     \centering
@@ -785,7 +790,9 @@ Figure \ref{fig:serialoptimisations} perfectly illustrates how optimisation can 
 \end{figure}
 
 \subsubsection{Parallel version}
-Next, we will perform the same set of tests but with a parallel version of this code (\code{jacobiParallel.c}). We will keep the same tolerance and parameters established in Section \ref{sec:serial}. Table \ref{tab:parallel} shows us the results from the parallel runs, divided by optimisations and by the number of threads, also including the Gauss-Seidel algorithm to continue our observations on the differences with Jacobi, this time using the Red-Black Ordering technique. 
+Next, we will perform the same set of tests but with a parallel version of this code (\code{jacobiParallel.c}). We will keep the same tolerance and parameters established in Section \ref{sec:serial}. 
+
+Table \ref{tab:parallel} shows us the results from the parallel runs, divided by optimisations and by the number of threads, also including the Gauss-Seidel algorithm to continue our observations on the differences with Jacobi, this time using the Red-Black Ordering technique. 
 \begin{landscape}
 \thispagestyle{lscape}
 \begin{table}[H]
@@ -843,25 +850,26 @@ Next, we will perform the same set of tests but with a parallel version of this 
 
 \subsubsection{Speedup}
 \begin{notebox}[Note on the serial baseline]
+\label{note:serial}
 The parallel Jacobi implementation merges the update and maximum-difference
-loops into a single pass, and the parallel Gauss-Seidel uses red-black ordering as shown in Listing \ref{lst:pgauss}.
+loops into a single pass, and the parallel Gauss-Seidel uses red-black ordering as shown in Listings \ref{lst:pjacobi} and \ref{lst:pgauss}.
 
 The serial versions do neither, so the absolute speedup and efficiency figures
 are inflated, particularly at \texttt{-O1} and \texttt{-O2}. Relative speedup,
 using the 1-thread runtime as the baseline, gives a fairer view of scaling.
 
-We discovered this late whilst making the efficiency calculations against the serial baselines, rather than retroactively correct my initial thoughts we deemed it more accurate to leave them as is, keeping the thought process as it was. 
+We discovered this late whilst making the efficiency calculations against the serial baselines, rather than retroactively correct my initial thoughts we deemed it more accurate to leave them as is, keeping the thought process as we conducted the exercise intact. 
 \end{notebox}
 
-Given this data we can now calculate the speedup against the number of threads ($P$) for each optimisation and algorithm. We will calculate the Speedup using Equation \ref{eq:speedup}.
+Given the data gathered, we can now calculate the speedup against the number of threads ($P$) for each optimisation and algorithm. We will calculate the Speedup using Equation \ref{eq:speedup}.
 \begin{equation}
 \label{eq:speedup}
     S_p = {t_1}/{t_P}
 \end{equation}
 
-Where $t_1$ is the time the parallel program takes to run with 1 processor, in our case given the data collated in Table \ref{tab:serial} we will calculate both absolute speed, using the serial time as our absolute $t_1$ and relative speed using the actual parallel run with 1 processor. 
+Where $t_1$ is the time the parallel program takes to run with 1 processor, in our case given the data collated in Table \ref{tab:serial} we will calculate both absolute speed, using the serial time as our absolute $t_1$ or $t_{serial}$ and relative speed using the actual parallel run with 1 processor, $t_1$. 
 
-Starting with the $200\times200$ problem size, Figure \ref{fig:speedup200a} shows us a different picture than what we saw in Figure \ref{fig:speedup12}. Due to the increased size, we can now observe serious gains over the serial version with super linear absolute speedups across all optimisations, except for \code{-O0} which sees mostly linear speedups for both Jacobi and Gauss-Seidel with Jacobi benefitting slightly more from more threads at this size. 
+Starting with the $200\times200$ problem size, Figure \ref{fig:speedup200a} shows us a different picture than what we saw in Figure \ref{fig:speedup12}. Due to the increased size, we can now observe serious gains over the serial version with super linear absolute speedups across all optimisations, except for \code{-O0} which sees mostly linear (sub-linear) speedups for both Jacobi and Gauss-Seidel with Jacobi benefiting slightly more from more threads at this size. 
 
 Interestingly, the speedups for Jacobi \code{-O2} are also mostly linear, which contrasts a bit from Gauss-Seidel at the same optimisation level, perhaps showing how efficient serial Gauss-Seidel is as opposed to what we can observe in Figure \ref{fig:speedup200r}, where Gauss-Seidel at the same optimisation level does not see super linear relative speedups and indeed every other optimisation level and algorithm see relatively similar speedups on a relative level, highlighting the effects of parallelising your code even when only using 1 thread.
 
@@ -947,7 +955,7 @@ Absolute speeds remain super linear for 2 and 4 cores with the usual ones (Gauss
 
 Another interesting observation is the unoptimised trends of both algorithms up to this point. It seems like they edge closer and closer to becoming perfectly linear as the grid size becomes bigger. 
 
-This triggered some curiosity, and we decided to calculate the efficiency the $2000\times2000$ runs using the $t_1$ as baseline using equation \ref{eq:efficiency}.
+This triggered some curiosity, and we decided to calculate the efficiency the $2000\times2000$ runs with $t_1$ as the baseline using equation \ref{eq:efficiency}.
 \begin{equation}
 \label{eq:efficiency}
     E_p=S_p / P
@@ -966,48 +974,51 @@ Unoptimised code holds much better in efficiency, most likely due to spending mo
     \efficiencyline{gs2}{Gauss-Seidel -O2}{488.2609921546}{258.2948647}{152.8137924}{122.2585677}
 }{Efficiency of Jacobi and Gauss-Seidel for $2000\times2000$.}
 
+We conclude this section on Speedup and Efficiency with a final word about Amdahl's Law, which dictates that no mater how great the speedup is a program will always be limited by whatever fractions of the code are serial, meaning non-parallelisable. It bears mentioning, as a full performance analysis of speedups and trade-offs should also consider the parts of the code that need to run serialised inherently, as that would be the hypothetical hard limit on speedup, regardless of cores thrown into it, be it 10 or 10{\small,}000.
 
 
 \section{Parallel processing using Cloud computing}
 \subsection{Introduction}
 Our small consultancy has found itself considering the future of our computing strategy. 
+
 Our company consists of 65 consultants, who each accrue approximately $\approx2{\small,}400$ CPU-hours a month, making a combined $65\times2{\small,}400\approx156{\small,}000$ CPU-hours a month in total.
 
-In this proposal, we seek to illustrate the differences between investing in an on-premises High Performance Compute (HPC) cluster and using the major cloud providers Microsoft Azure, Amazon Web Services (AWS) and Google Cloud for our compute needs in the hopes that it will allow us to make more informed decisions. 
+In this proposal, we seek to illustrate the differences between investing in an on-premises High Performance Compute (HPC) cluster and using the major cloud providers, Microsoft Azure, Amazon Web Services (AWS), and Google Cloud, for our compute needs in the hopes that it will allow us to make more informed decisions. 
 
 \subsection{Proposal}
 \subsubsection{Commercial providers}
 When it comes down to High Performance Computing or HPC, there isn't a shortage of choices, both for on-premise options and cloud computing providers. 
 
-We have narrowed it down to the "main three" of the tech world, Azure, AWS and Google. This is by no means the only providers available out there and, were we to choose the PaaS or IaaS cloud models, we would advise a deeper dive into the many providers out there. Particularly, in this day and age of cyber warfare and lukewarm relations with the USA, it might be advisable to not put all our infrastructure under these US based companies and we might want to adopt a multi-cloud strategy instead with private and UK/EU based companies' cloud services.
+We have narrowed it down to the "main three" of the tech world, Azure, AWS and Google Cloud. This is by no means the only providers available out there and, were we to choose a cloud model, we would advise a deeper dive into the many providers out there. Particularly, in this day and age of cyber warfare and lukewarm relations with the USA, it might be advisable to not put all our infrastructure under these US based companies and we might want to adopt a multi-cloud strategy instead with private and UK/EU based companies' cloud services.
 
 With that said, this is meant to be a holistic view of the main differences between providers, with special emphasis on the differences between on-premises and cloud. 
 
 \paragraph{On-premises HPC}
-An on-premise solution is, perhaps, the most expensive option to consider but by no means one we should be quick to discard. 
+An on-premise solution is the most expensive option in CapEx (up-front cost) to consider but by no means one we should be quick to discard. 
 
-The main advantage is without a doubt \textbf{control}, fine grained control of the hardware, obtaining exactly what we need in terms of, of where that hardware is located, how it is networked, its security, etc. 
+The main advantage is without a doubt \textbf{control}, fine grained control of the hardware, obtaining exactly what we need in terms of where that hardware is located, how it is networked, its security, etc. 
 
 Ironically, the main disadvantages are the same. Due to that control, we now need to consider \textbf{power consumption and cooling}, \textbf{IT staff and expertise} to configure and run these machines, \textbf{software licenses and manual upgrades}, \textbf{facility space}, \textbf{management}, and, of course, \textbf{downtime cost} when performing said management \parencite{redoak_tco}. 
 
-The cost of hardware alone can easily run into the $\pounds100$s of thousands fairly easily, with singular blades costing anything from $\pounds5$ thousand to $\pounds25$ thousand \parencite{dell_r260, dell_r770} and can easily exceed that for more powerful or specialized machines, or if the market fluctuates in negative directions like the present global memory supply shortage \parencite{wiki_memory_shortage} triggered by the advent of AI into the mainstream. 
+The cost of hardware alone can run into the $\pounds100$s of thousands fairly easily, with singular nodes costing anything from $\pounds5$ thousand to $\pounds25$ thousand \parencite{dell_r260, dell_r770} and can easily exceed that for more powerful or specialized machines, or if the market fluctuates in negative directions like the present global memory supply shortage \parencite{wiki_memory_shortage} triggered by the advent of AI into the mainstream. 
 
 \paragraph{Cloud Computing}
 Cloud computing is a great option to consider due to its flexibility and relative ease to set up, with models like Infrastructure as a Service (IaaS), Platform as a Service (PaaS), Software as a Service (SaaS) or even Serverless computing, the worries of choosing and maintaining hardware, software, and key infrastructure are offloaded onto the provider; we would "only" worry about our computational jobs. 
 
 This makes setting up a cloud environment not only faster, but also generally more secure and compliant, since its in the best interest of providers to keep a secure, compliant and reliant service. It is worth noting that under certain models with shared responsibility you are still in charge of your own configuration so whilst the service is secure, your own set up might not necessarily be. 
 
-Thanks to the wide spread of the big providers, having data centers all over the world, resiliency and redundancy are also one of its biggest selling points. 
+Thanks to the wide spread of big providers having data centers all over the world, resiliency and redundancy are also one of its biggest selling points. 
 
 Another thing to keep in mind is that, as we scale our operations, doing so on the cloud is done in a matter of minutes as opposed to provisioning the hardware ourselves, not only that but scaling can be done horizontally much easier than on-premises. 
 
-Relatively speaking, cost is also on the side of cloud computing as the biggest cost pertaining to on-premises setups, hardware and personnel, is heavily reduced, though you still need people skilled in cloud and DevOps environments. 
-That is not to say there are not some disadvantages to cost, whilst generally cheaper, they can also be more unpredictable and harder to manage due to the various ways providers run their pricing. 
+Relatively speaking, cost is also on the side of cloud computing as the biggest cost pertaining to on-premises setups, hardware and staff, is heavily reduced, though you still need people skilled in cloud and DevOps environments. 
+
+That is not to say there are not some disadvantages to cost, whilst generally cheaper CapEx, the OpEx can also be more unpredictable and harder to manage due to the various ways providers run their pricing and, as we will find out, becoming bigger than on-premises solutions. 
 
 Among providers that are of interest for our HPC needs, the following are the most prominent ones:
 
 {\textbf{Microsoft Azure}\par}
-Azure is the Microsoft cloud computing platform, long established and a significant player in the cloud market with 19\% \parencite{syn_cloud} of the market share, its main advantages include: 
+Azure is the Microsoft cloud computing platform, long established and a significant player in the cloud market with 19\% of the market share as of 2026 \parencite{syn_cloud}, its main advantages include: 
 \begin{itemize}
     \item A wide variety of hardware options specifically catered to HPC and the kinds of calculations and simulations our company operates with. The  HBv5 VM \parencite{azure_hpc} is an example of such options.
     \item For batch processing Azure has Azure Batch, a scheduler thath as no extra charge, CycleCloud and CycleCloud Workspace for Slurm which we can use to keep our existing Slurm workflow making migrating to Azure easier \parencite{azure_batch}.
@@ -1016,7 +1027,7 @@ Azure is the Microsoft cloud computing platform, long established and a signific
 
 The main disadvantages with Azure, and indeed Microsoft products, is inherent vendor lock in. It is a good ecosystem, however, if a service goes down there is a high chance ancillary services may go down as well.  
 
-Other disadvantages include limitations on certain VMs regions and needing quota requests (meaning scaling may not be instant), and cost management can get quite complex.
+Other disadvantages include limitations on certain VMs' regions and needing quota requests (meaning scaling may not be instant), and cost management can get quite complex.
 
 
 {\textbf{Amazon Web Services}\par}
@@ -1026,7 +1037,7 @@ AWS is Amazon's cloud computing platform, and currently the largest in the marke
     \item Improved networking, including the Elastic Fabric Adapter (EFA) which uses OS-bypass networking at no extra cost and provides improved scaling compared to Elastic Network Adapter (ENA). Ideal for MPI code, requiring little to no modification \parencite{aws_efa}. 
 \end{itemize}
 
-AWS suffers slightly from its maturity, it is both an advantage because products are well documented and supported but navigating the abundance of different service can be daunting and require the help of specialised consultants. Worth noting that, not unlike Azure, cost management can also be complex and, if our workload involves moving data out of the cloud network, AWS charges can add up. 
+AWS suffers slightly from its maturity, it is both an advantage because products are well documented and supported, and a disadvantage as navigating the abundance of different services can be daunting and require the help of specialised consultants. Worth noting that, not unlike Azure, cost management can also be complex and, if our workload involves moving data out of the cloud network, AWS charges can add up. 
 
 {\textbf{Google Cloud}\par}
 Google Cloud is perhaps the "newest" cloud platform of the big three but by no means a small presence, increasing year on year it sits at 16\% market share as of 2026 \parencite{syn_cloud}.
@@ -1039,7 +1050,7 @@ Google's main advantages are:
 Google's main disadvantage is its relatively small HPC ecosystem, with fewer HPC instance types and regions and fewer third-party vendors that support it. A reputation factor should also not be overlooked, as Google is known to stop services that underperform, there are no guarantees this would not occur in the cloud space.  
 
 \subsubsection{Costs}
-To compare costs between cloud providers and on-premise we will make an approximation given our monthly hours and CPU-hours.
+To compare costs between cloud providers and on-premise clusters we will make an approximation given our monthly hours and CPU-hours.
 If a month is roughly $730$ hours and we estimated around $156{\small,}000$ CPU-hours in total we can divide this by the hours and get the amount of cores we'd use if we were running at 100\% capacity 24/7. 
 \begin{equation}
     \frac{CPU\,Hours/month}{Hours/month}\approx 214\, Cores
@@ -1055,11 +1066,11 @@ For the cloud instances we will calculate the estimate node-hours a month with t
     \frac{CPU\, Hours/month}{N^o\, Cores/vCPUs}\approx Node\texttt{-}hours/month
 \end{equation}
 
-At a glance, observing Table \ref{tab:costs}, it may look like cloud computing is a no-brainer, if we add up the cost of only 3 nodes for our powerful on-premise solution we get a cost of $120{\small,}733$ just for the hardware, this does not include the cost to run it, personnel cost to maintain it, physical space costs, etc. A huge upfront cost compared to the relatively lighter monthly costs for cloud alternatives. 
+At a glance, observing Table \ref{tab:costs}, it may look like cloud computing is a no-brainer, if we add up the cost of only 3 nodes for our powerful on-premise solution we get a cost of $\pounds120{\small,}733$ just for the hardware, this does not include the cost to run it, personnel cost to maintain it, physical space costs, etc. A huge upfront cost compared to the relatively lighter monthly costs for cloud alternatives. 
 
-However, these are essentially capital one-off costs we can amortise it over the years, at just 3 years the cost becomes $\pounds120{\small,}733 ÷ 36 \approx \pounds3{\small,}354/month$. Spread it over 5 and it turns into $\approx \pounds2{\small,}012/month$ painting a different picture altogether. Of course, we need to keep in mind other costs we haven't covered as we explained above, however, the principle stands.
+However, these are essentially capital one-off (CapEx) costs we can amortise over the years, at just 3 years the cost becomes $\pounds120{\small,}733 \div 36 \approx \pounds3{\small,}354/month$. Spread it over 5 and it turns into $\approx \pounds2{\small,}012/month$ painting a different picture altogether. Of course, we need to keep in mind other costs we have not covered as we explained above, however, the principle stands.
 
-Cloud compute, whilst cheaper up front and quicker to set up can also incur in hefty costs at the end of the year, the seemingly cheapest option in Table \ref{tab:costs}, AWS, ends up being over $ \$75{\small,}000$ a year, at 3, we would be looking at over $\$225{\small,}000$ in computing costs. Moreover, just like with the on-premises options, there are other prices we haven't considered like storage for inputs and results, egress fees, a head or login node, and any support plans we might need. 
+Cloud compute, whilst cheaper up front and quicker to set up can also incur in hefty costs at the end of the year, the seemingly cheapest option in Table \ref{tab:costs}, AWS, ends up being over $ \$75{\small,}000$ a year, at 3, we would be looking at over $\$225{\small,}000$ in computing costs. Moreover, just like with the on-premises options, there are other prices we have not considered like storage for inputs and results, egress fees, a head or login node, and any support plans we might need. Likewise, due to these providers being based in the US the currency shifts to dollars, making prices for a London based company like ours shift with the exchange rate and the market.  
 
 Of course, this also assumes 24/7 100\% CPU usage over a period of years which is not very realistic. There are other factors to consider, like loyalty discounts, first time offers, etc. Factoring everything, the choice between on-premises and cloud services is far more nuanced than initially thought. 
 
@@ -1109,7 +1120,7 @@ Of course, this also assumes 24/7 100\% CPU usage over a period of years which i
     \label{tab:costs}
 \end{table}
 
-\subsubsection{Estimates}
+\subsubsection{Estimations}
 In the interest of shining a more accurate light over whether our company should use on-premises or cloud services, we will be performing some estimations with data from real work our company undertakes.
 
 We will be using our typical 2D heat diffusion solving calculations over a $2000\times2000$ grid, a fairly computationally intensive operation we run quite often. Table \ref{tab:sample} contains the sample data we will be using as basis for our estimation. 
@@ -1119,15 +1130,11 @@ We will be using our typical 2D heat diffusion solving calculations over a $2000
     \small
     \setlength{\tabcolsep}{4pt}
     \begin{threeparttable}
-    \begin{tabular}{|c|c|c|c|c|c|c|}
+    \begin{tabular}{|c|c|c|c|}
         \hline
-        \multirow{2}{*}{\textbf{Size}} & \multirow{2}{*}{\textbf{Algorithm}} & \multirow{2}{*}{\textbf{Optimisation}} & \multicolumn{4}{c|}{\textbf{Time by number of threads}} \\
-        \cline{4-7}
-        &&& \textbf{1} & \textbf{2} & \textbf{4} & \textbf{8} \\
+        {\textbf{Size}} & {\textbf{Algorithm}} & {\textbf{Optimisation}} & {\textbf{Time at 8 threads (s)}}\\
         \hline
-        \multirow{3}{*}{\bm{$2000\times2000$}} & \multirow{3}{*}{\textbf{Jacobi}} & -O0 & 3171.47028 & 1661.829038 & 933.7398504 & 473.9697931 \\
-        && -O1 & 803.4830973 & 422.082924 & 266.3062333 & 233.4147709 \\
-        && -O2 & 761.5714988 & 420.8807583 & 263.7670044 & 226.9768738 \\
+        $2000\times2000$ & Jacobi & -O2 & 226.9768738 \\
         \hline
     \end{tabular}
     \end{threeparttable}
@@ -1135,8 +1142,97 @@ We will be using our typical 2D heat diffusion solving calculations over a $2000
     \label{tab:sample}
 \end{table}
 
+Figure \ref{fig:effsample} shows the efficiency of our solver relative to using only 1 thread ($t_1 = 761.57s$), from 2 threads to 8 threads. With the efficiency of 8 threads calculated as $E_p = S_p/P$, so $E_8 = S_8/P \rightarrow \left(\frac{761.57}{226.98}\right)/8 \rightarrow 3.36/8 \approx 0.42$, which means that at 8 threads each core does around 42\% of useful work. Our goal then is to scale the cost up to match this.
+
+\efficiency{Efficiency}{fig:effsample}{
+    \efficiencyline{jc2}{Jacobi -O2}{761.5714987956}{420.8807583}{263.7670044}{226.9768738}
+}{Efficiency of Jacobi for $2000\times2000$.}
+
+
+We will start by assuming that the hours we calculated in the introduction of this report are serial work, meaning $156{\small,}000$ CPU-hours is time on one core. Worth noting, at 42\% efficiency, and considering that cloud bills us for $cores \times time\, rented$ and \textbf{not} for useful work done some of those cores sit idle or wait on each other while we still pay for them. Thus we can calculate that the actual hours we will be billed for is $156{\small,}000 / 0.42 \approx 371{\small,}428\, core\, hours$. 
+
+With that, if our Speedup at 8 threads is $S_8 \approx 3.36$ our jobs finish that much faster than serial jobs. We can then calculate each consultant's monthly workload at around $2{\small,}400/3.36 \approx 715\, hours$ of wall-clock time on one 8 thread slot. If a month is 730 hours this means our slot would be busy 98\% of the time. 
+
+Table \ref{tab:estimates} contains the calculations for the estimated monthly costs if we were to use the cloud services highlighted in Table \ref{tab:costs}. To get to these numbers we can go over an example with AWS, which is, at face value, the cheapest per hour:
+\begin{enumerate}
+    \item We begin by establishing some constants and variables:
+    \begin{itemize}
+        \item Assumed useful core-hours/month $\approx 156{\small,}000$
+        \item Actual core-hours/month at 8 threads $ \approx 371{\small,}428$
+        \item Cores per node $ = 192$
+        \item Speedup $S_8 \approx 3.36$
+        \item Cost per hour $=\$7.7252$
+    \end{itemize}
+    \item We can then calculate how many concurrent jobs we can pack given our available cores per node $192 / 8 = 24$, so we can run 24 8-thread jobs onto each node. 
+    \item We can get how many node-hours a month we may use by calculating the following \\
+    $$\frac{Actual\, core \, hours\,per\,month}{Cores\,per\,node} \Rightarrow \frac{371{\small,}428}{192} \approx 1{\small,}934.5\,node\texttt{-}hours/month$$
+    \item We can corroborate the above by using the serial core-hours and dividing them by the speedup $156{\small,}000/3.36 \approx 46{\small,}428 \, slot\,hours$ and further dividing that by the concurrent jobs we calculated earlier $46{\small,}428/24 \approx 1{\small,}934.5\,node\texttt{-}hours/month$. 
+    \item With this figure we can now calculate the monthly cost by simply using the cost per hour $1{\small,}934.5\times\$7.7252 \approx \$14{\small,}944.4/month$.
+    \item We can then calculate how many nodes we require for the company by dividing the monthly node-hours we calculated by the hours in a month $1{\small,}934.5 / 730 \approx 2.65 \Rightarrow 3\, nodes$.
+    \item And finally, we can calculate the wall-clock given those 3 nodes $$1{\small,}934.5 / 3 \approx 644.84\, hours \approx 26.9\, days$$
+\end{enumerate}
+
+Given the above total cost of $\$14{\small,}944.4/month$ we can see that compared to our ideal estimate we had in Table \ref{tab:costs} of $\$6{\small,}276.73/month$ our measured parallel efficiency raises the AWS bill by a factor of about 2.4. Making it roughly $\$179{\small,}332.8$ a year compared to $\$75{\small,}320.76$ of the perfect speedup ($S_p=P$ or $E_p=1$) assumption. Of course there \textbf{is} a benefit to this increase in cost and that is that jobs finish 3.36 times \textbf{sooner}, and where the crux of these calculations reside. We as a company need to carefully consider the time vs cost trade-off, more threads isn't necessarily better if we are on a set budget. 
+
+\begin{table}[H]
+    \centering
+    \begin{threeparttable}
+    \renewcommand{\tabularxcolumn}[1]{m{#1}}
+    \renewcommand{\arraystretch}{1.3}
+    \newcolumntype{C}[1]{>{\hsize=#1\hsize\linewidth=\hsize\centering\arraybackslash}X}
+    \begin{tabularx}{\textwidth}{|C{1.4}|C{0.87}|C{0.87}|C{0.86}|}
+        \hline
+        & \textbf{AWS} \newline {\footnotesize hpc7a.96xlarge}
+        & \textbf{Google Cloud} \newline {\footnotesize h4d-standard-192}
+        & \textbf{Azure} \newline {\footnotesize HB176rs v4} \\
+        \hline
+        \textbf{Price per hour}                 & \$7.7252 & \$8.4046 & \$9.360 \\
+        \hline
+        \textbf{Cores per node}                 & 192 & 192 & 176 \\
+        \hline
+        \textbf{Concurrent 8-thread jobs}       & 24 & 24 & 22 \\
+        \hline
+        \textbf{Billed core-hours/month}\tnote{1} & \multicolumn{3}{c|}{$156{\small,}000 / 0.42 \approx 371{\small,}429$} \\
+        \hline
+        \textbf{Node-hours/month}               & 1{\small,}934.5 & 1{\small,}934.5 & 2{\small,}110.4 \\
+        \hline
+        \textbf{Nodes required}\tnote{2}        & $2.65 \Rightarrow 3$ & $2.65 \Rightarrow 3$ & $2.89 \Rightarrow 3$ \\
+        \hline
+        \textbf{Wall-clock on 3 nodes}          & 644.8 h \newline {\footnotesize $\approx 26.9$ days}
+                                                & 644.8 h \newline {\footnotesize $\approx 26.9$ days}
+                                                & 703.5 h \newline {\footnotesize $\approx 29.3$ days} \\
+        \hline
+        \textbf{Ideal cost/month}\tnote{3}      & \$6{\small,}276.73 & \$6{\small,}828.74 & \$8{\small,}296.36 \\
+        \hline
+        \textbf{Estimated cost/month}           & \$14{\small,}944.40 & \$16{\small,}258.70 & \$19{\small,}753.30 \\
+        \hline
+        \textbf{Estimated cost/year}            & \$179{\small,}332.80 & \$195{\small,}104.40 & \$237{\small,}039.60 \\
+        \hline
+        \textbf{Increase over ideal}            & $\times 2.38$ & $\times 2.38$ & $\times 2.38$ \\
+        \hline
+    \end{tabularx}
+    \begin{tablenotes}\footnotesize
+        \item[1] Assuming $E_8 \approx 0.42$, measured for Jacobi \code{-O2} on a $2000\times2000$ grid.
+        \item[2] Node-hours divided by a 730-hour month, rounded up.
+        \item[3] Perfect speedup ($E_p = 1$), taken from Table \ref{tab:costs}.
+    \end{tablenotes}
+    \end{threeparttable}
+    \caption{Estimated monthly cloud costs at measured 8-thread efficiency}
+    \label{tab:estimates}
+\end{table}
 
 \subsection{Conclusion}
+In this proposal we set out to accomplish one thing: Determine how the future of High Performance Computing in our company will shape like by doing a rigorous analysis of the differences between on-premises equipment and cloud providers, as well as the differences between those cloud providers. 
+
+Although this report is not meant to be exhaustive and there are many factors that have yet to be considered, we hope that the figures and numbers provided will spark debate and further considerations. 
+
+On-premises equipment is a hefty initial expense that pairs with other, just as hefty, expenses, our estimates are quite conservative and, perhaps, naively cheap considering how deep and complex the many options to choose from (from server racks, to types of storage and RAM). So, whilst it may look that cloud providers are at a disadvantage after our example estimations, the reality is that cloud provides conveniences that are worth considering. 
+
+After our review, we believe that a hybrid approach is probably the option with greater growth potential for our company. That is, a combination of both private and public clouds, privately hosted on-premise clouds for work that strictly needs to remain within the company, where any kind of data leak or egress would cause substantial financial harm and public clouds for a mix of quick jobs, where scalability matters, where going fast matters, and for projects that are experimental and may not be worth investing huge capital up-front.
+
+Our estimates show that, at our measured parallel efficiency, the cheapest cloud option (the AWS hpc7a VM) would cost roughly \$179{\small,}000 per year, whereas three on-premises nodes cost approximately \pounds120{\small,}733 once, or \pounds3{\small,}354 per month amortised over three years. However, those three nodes would need to run at around 88\% utilisation to absorb our full workload, leaving little headroom. We could then run an on-premises cluster sized for our steady base load, with bursting to AWS for peaks, short-notice projects and experimental work. At 75\% on-premises utilisation, the overflow would cost roughly \$2{\small,}250 per month in cloud compute.
+
+Of course, this is just an example of how this model could work out with the research we have done for this proposal. It is not hard to envision how this model could help our company grow with a sustainable budget as we thread the needle between our computational needs and cost. We believe in it, and so we send this proposal for your consideration. 
 \newpage 
 
 \printbibliography
@@ -1145,6 +1241,36 @@ We will be using our typical 2D heat diffusion solving calculations over a $2000
 
 \section*{Appendix A: Declaration of AI use}
 \addcontentsline{toc}{section}{Appendix A: Declaration of AI use}
+Throughout this coursework, I am proud to say that no \textbf{content} has been generated with AI. 
+
+With that said, AI has been used to help with research, study and, importantly, formatting. The model most used was the free Claude Sonnet 5.5.
+
+\begin{figure}[H]
+    \centering
+    \includegraphics[width=\textwidth]{images/claudehelp.png}
+    \caption{Example of Claude helping with \LaTeX  \,functions}
+    \label{fig:slurm1}
+\end{figure}
+
+As I've written this in \LaTeX, a program that I'm using for the first time, I've had to Google a myriad of things on how to do many of the functions I would've used naturally in Microsoft Word. Google now shoves Gemini down your throat on each search, and, to be fair, it's quite good at generating \LaTeX\, snippets which I've used throughout.
+
+I've mostly used Claude for documentation reference, to generate stylings like the code listings, various tables and plot figures in \LaTeX. 
+\begin{figure}[H]
+    \centering
+    \includegraphics[width=\textwidth]{images/claudehelp2.png}
+    \caption{Example of Claude generating \LaTeX styles}
+    \label{fig:slurm1}
+\end{figure}
+
+Other uses of AI have included aiding in research of cloud providers and pricing systems, which have been, and maybe are, notoriously difficult and somewhat obtuse to navigate, and some debugging and documentation help, specifically for SLURM scripts.
+\begin{figure}[H]
+    \centering
+    \includegraphics[width=\textwidth]{images/claudehelp3.png}
+    \caption{Example of Claude helping with SLURM}
+    \label{fig:slurm1}
+\end{figure}
+
+Absolutely no code has been generated by AI, coding is fun, after all. 
 \newpage
 \section*{Appendix B: Screenshots}
 \addcontentsline{toc}{section}{Appendix B: Screenshots}
@@ -1152,84 +1278,81 @@ We will be using our typical 2D heat diffusion solving calculations over a $2000
 This appendix contains relevant screenshots to support the various exercises in this coursework. 
 \begin{figure}[H]
     \centering
-    \includegraphics[width=\textwidth]{12serial.png}
+    \includegraphics[width=\textwidth]{images/12serial.png}
     \caption{$12\times12$ serial run}
     \label{fig:12s}
 \end{figure}
 \begin{figure}[H]
     \centering
-    \includegraphics[width=\textwidth]{12p1.png}
+    \includegraphics[width=\textwidth]{images/12p1.png}
     \caption{$12\times12$ parallel run with 1 thread}
     \label{fig:12p1}
 \end{figure}
 \begin{figure}[H]
     \centering
-    \includegraphics[width=\textwidth]{12p2.png}
+    \includegraphics[width=\textwidth]{images/12p2.png}
     \caption{$12\times12$ parallel run with 2 threads}
     \label{fig:12p2}
 \end{figure}
 \begin{figure}[H]
     \centering
-    \includegraphics[width=\textwidth]{12p4.png}
+    \includegraphics[width=\textwidth]{images/12p4.png}
     \caption{$12\times12$ parallel run with 4 threads}
     \label{fig:12p4}
 \end{figure}
 \begin{figure}[H]
     \centering
-    \includegraphics[width=\textwidth]{12p8.png}
+    \includegraphics[width=\textwidth]{images/12p8.png}
     \caption{$12\times12$ parallel run with 8 threads}
     \label{fig:12p8}
 \end{figure}
 \begin{figure}[H]
     \centering
-    \includegraphics[width=\textwidth]{12gss.png}
+    \includegraphics[width=\textwidth]{images/12gss.png}
     \caption{$12\times12$ Gauss-Seidel serial run}
     \label{fig:12gss}
 \end{figure}
 \begin{figure}[H]
     \centering
-    \includegraphics[width=\textwidth]{12gs1.png}
+    \includegraphics[width=\textwidth]{images/12gs1.png}
     \caption{$12\times12$ Gauss-Seidel parallel run with 1 thread}
     \label{fig:12g1}
 \end{figure}
 \begin{figure}[H]
     \centering
-    \includegraphics[width=\textwidth]{12gs2.png}
+    \includegraphics[width=\textwidth]{images/12gs2.png}
     \caption{$12\times12$ Gauss-Seidel parallel run with 2 threads}
     \label{fig:12g2}
 \end{figure}
 \begin{figure}[H]
     \centering
-    \includegraphics[width=\textwidth]{12gs4.png}
+    \includegraphics[width=\textwidth]{images/12gs4.png}
     \caption{$12\times12$ Gauss-Seidel parallel run with 4 threads}
     \label{fig:12g4}
 \end{figure}
 \begin{figure}[H]
     \centering
-    \includegraphics[width=\textwidth]{12gs8.png}
+    \includegraphics[width=\textwidth]{images/12gs8.png}
     \caption{$12\times12$ Gauss-Seidel parallel run with 8 threads}
     \label{fig:12g8}
 \end{figure}
 \begin{figure}[H]
     \centering
-    \includegraphics[width=\textwidth]{SlurmRuns.png}
+    \includegraphics[width=\textwidth]{images/SlurmRuns.png}
     \caption{SLURM run for $2000\times2000$ sizes}
     \label{fig:slurm1}
 \end{figure}
 \begin{figure}[H]
     \centering
-    \includegraphics[width=\textwidth]{SlurmRunsDummy.png}
+    \includegraphics[width=\textwidth]{images/SlurmRunsDummy.png}
     \caption{SLURM queue running jacobiParallel.c}
     \label{fig:slurm1}
 \end{figure}
 \begin{figure}[H]
     \centering
-    \includegraphics[width=\textwidth]{SlurmRunsDummyRunning.png}
+    \includegraphics[width=\textwidth]{images/SlurmRunsDummyRunning.png}
     \caption{SLURM accounting running jacobiParallel.c}
     \label{fig:slurm1}
 \end{figure}
 \newpage 
-
-\section*{Appendix C: Raw performance results}
-\addcontentsline{toc}{section}{Appendix C: Raw performance results}
 \end{document}
