@@ -1,0 +1,1235 @@
+\documentclass[12pt]{article}
+\include{preamble}
+
+\begin{document}
+\begin{titlepage}
+    \centering
+    \vspace*{2cm}
+    
+    
+    {\Large \textbf{COMP1680 -- Clouds, Grids and Virtualisation}\par}
+    \vspace{0.2cm}
+     2026-27 Term 1
+     
+    \vspace{2.5cm}
+    {\LARGE \textbf{Coursework}\par}
+    
+    
+    \vspace{2.5cm}
+    
+    {\large \textbf{Alex Castro Silva}\par}
+    \vspace{0.2cm}
+    {\large 001503528\par}
+    \vspace{2.5cm}
+    {\large MSc Computer Science (P12494)\par}
+    
+    \vfill
+\end{titlepage}
+
+\pagenumbering{roman}
+\setcounter{page}{2}
+\tableofcontents
+\newpage
+\listoffigures
+\newpage
+\listoftables
+\newpage
+\lstlistoflistings
+\clearpage
+
+\pagenumbering{arabic}
+
+\section{Introduction}
+The following document contains the two sections of work from the coursework specification that hope to demonstrate the knowledge acquired throughout this module around parallel programming and processing and cloud computing.
+\section{Parallel programming}
+\subsection{Step 1 - Problem definition}
+\subsubsection{Preamble}
+The exercise consists of a C program that solves a rectangular 2 dimensional heat conductivity problem using the Jacobi iterative method. In essence, the code is computing: "Given that I have a slab of metal (for example) measuring $x$ and $y$, with heat being applied on each side, how does that heat dissipate throughout the slab". 
+
+Our heat boundaries are a predefined set consisting of the figures in Table \ref{tab:boundaries}, with special attention to the right boundary, which is set to the final two digits of my student ID, which is \textbf{001503528}.
+
+\begin{table}[h]
+    \centering
+    \begin{tabular}{lc}
+        \textbf{Side} & \textbf{Value} \\
+        \hline
+         Top &  $15^\circ$\\
+         Bottom & $5^\circ$\\
+         Left &  $30^\circ$\\
+         \textbf{Right} & \bm{$28^\circ$}\\
+    \end{tabular}
+    \caption{Boundary conditions}
+    \label{tab:boundaries}
+\end{table}
+
+
+Thus, a trivial $5\times5$ problem (technically $7\times7$, since the sides are "static" points) looks like those in Table \ref{tab:5by5}. 
+\jacobi{%
+{15.000,15.000,15.000,15.000,15.000,15.000,15.000},%
+{30.000,22.126,19.084,18.159,18.737,21.251,28.000},%
+{30.000,24.419,21.051,19.814,20.535,23.267,28.000},%
+{30.000,24.496,20.883,19.507,20.321,23.280,28.000},%
+{30.000,22.681,18.475,17.006,17.960,21.530,28.000},%
+{30.000,17.752,13.327,12.078,12.979,16.877,28.000},%
+{5.000,5.000,5.000,5.000,5.000,5.000,5.000},%
+}{|c|ccccc|c|}{tab:5by5}{$5\times5$ example}%
+
+\subsubsection{Code changes}
+\label{sec:scode}
+For this exercise, a script made in the C language (\code{jacobiSerial.c}) was provided with the basic code to perform these calculations. This is a serialised version that I have modified to accept the following parameters: 
+
+\begin{enumerate}
+    \item \code{ny}  An integer representing the vertical size.
+    \item \code{nx}  An integer representing the horizontal size. 
+    \item \code{tol}  A double precision number that defines the tolerance we are willing to accept for a solution.
+    \item \code{-wop}  An \textit{optional} parameter that disables printing of the resulting grid.
+    \item \code{-wg}  An \textit{optional} parameter that enables the usage of the Gauss-Seidel algorithm.
+\end{enumerate}
+
+Starting from the beginning, the modifications start by fixing an issue in the original code, a small bug with the \code{/} character that made the compiler think that the rest of the code was part of the \code{MAX_ITER} definition that define the maximum iterations to perform the calculations over. 
+
+\begin{lstlisting}[style=cstyle, 
+caption=Original bug, 
+label=lst:bug, 
+firstnumber=5]
+    #define MAX_ITER 2000   /
+\end{lstlisting}
+
+Not only did I remove the trailing \code{/} but also modified the limit to 2 million and added a helpful \code{BOOLEAN} typedef enum as working with the \code{bool} data type was not available in older versions of C, which made compiling it in the University of Greenwich's HPC, which had them by default, more difficult. 
+\begin{lstlisting}[style=cstyle, 
+caption=Bug fix and BOOLEAN typedef, 
+label=lst:fix, 
+firstnumber=7]
+    #define MAX_ITER 2e6 // 2,000,000
+
+    typedef enum
+    {
+        FALSE,
+        TRUE
+    } BOOLEAN;
+\end{lstlisting}
+
+Following that, I modified the help message when the wrong argument count is passed and added standard support for a \code{-h} or \code{--help} flag as the first argument to also display this message.  
+\begin{lstlisting}[style=cstyle, 
+caption=Helpful message when passing arguments, 
+label=lst:help, 
+firstnumber=18]
+    if (argc < 4 || strcmp(argv[1], "-h") == 0 || strcmp(argv[1], "--help") == 0)
+    {
+        fprintf(stderr, "Usage: %s <nx> <ny> <tolerance> <OPTIONAL -wop (without printing result)> <OPTIONAL -wg (with Gauss-Seidel)>\n", argv[0]);
+        return 1;
+    }
+\end{lstlisting}
+
+Another change required by the exercise and to get better measurements was to disable printing to the console to get accurate results, to enable this I first added declarations for the \code{BOOLEAN} variable that would determine this. In this same block I also added support to toggle the Gauss-Seidel algorithm, in a similar fashion as the printing toggle, through arguments (\code{-wop} and \code{-wg} respectively) and checks.
+\begin{lstlisting}[style=cstyle, 
+caption=Printing and Gauss-Seidel argument checks, 
+label=lst:checks, 
+firstnumber=36]
+    BOOLEAN withPrinting = TRUE;
+    BOOLEAN withGauss = FALSE;
+
+    for (int i = 4; i < argc; i++)
+    {
+        if (strcmp(argv[i], "-wop") == 0)
+        {
+            withPrinting = FALSE;
+        }
+        else if (strcmp(argv[i], "-wg") == 0)
+        {
+            withGauss = TRUE;
+        }
+    }
+\end{lstlisting}
+
+Right after this, in the next few lines, we use the variables declared in Listing \ref{lst:checks} to disable most printing, with only a one-liner \code{printf} left over at the end of the script to collect important data such as the timings, number of iterations taken, max difference, etc. We also modified the original printed messages to include the result of the timer in Listing \ref{lst:timer}. 
+\begin{lstlisting}[style=cstyle, 
+caption=Print gates, 
+label=lst:print, 
+firstnumber=51,
+escapeinside={(*@}{@*)}]
+    if (withPrinting == TRUE)
+    {
+        printf("--- 2D Jacobi Solver ---\n");
+        printf("Grid size (interior): %d x %d\n", nx, ny);
+        printf("Tolerance: %g\n\n", tol);
+    }
+    
+    /* ... */ (*@\setcounter{lstnumber}{145}@*)
+    
+    if (withPrinting == TRUE)
+    {
+        if (difmax > tol)
+        {
+            printf("Reached the iteration limit (%d) with a final max difference of %g\n", iter, difmax);
+        }
+        else
+        {
+            printf("Solver converged in %d iterations with a final max difference of %g\n", iter, difmax);
+        }
+
+        printf("It took %.9f seconds to execute. \n", elapsed);
+        printf("\n--- Final Temperature ---\n");
+        for (int i = 0; i < nx + 2; i++)
+        {
+            for (int j = 0; j < ny + 2; j++)
+            {
+                printf("%8.3f ", t[i][j]);
+            }
+            printf("\n");
+        }
+    }
+    else
+    {
+        printf("i=%d,dif=%g,tol=%g,t=%.9f\n", iter, difmax, tol, elapsed);
+    }
+\end{lstlisting}
+
+Similarly, we perform a check on whether to use the Jacobi or the Gauss-Seidel algorithm for the main loop of our calculation. 
+
+The code in Listing \ref{lst:logic} reflects the differences between the Jacobi and Gauss-Seidel algorithms. The Jacobi algorithm can be represented by the following equation: 
+\begin{equation}
+\label{eq:jacobi}
+    T^{(k+1)}_{i,j}=\frac{1}{4}\left(T^{(k)}_{i+1,j} + T^{(k)}_{i-1,j} + T^{(k)}_{i,j+1} + T^{(k)}_{i,j-1}\right)
+\end{equation}
+    
+Where $T$ is the temperature at that point in the grid, where $i$ and $j$ represent the columns and $k$ is the current and next $k+1$ iteration step. Essentially, using the previous iteration calculated values, above, below, to the right and left to calculate the current temperature. Gauss-Seidel then, can be represented with the following equation:
+\begin{equation}
+\label{eq:gauss}
+    T^{(k+1)}_{i,j}=\frac{1}{4}\left(T^{(k)}_{i+1,j} + T^{(k+1)}_{i-1,j} + T^{(k)}_{i,j+1} + T^{(k+1)}_{i,j-1}\right)
+\end{equation}
+
+Where the main difference is that Gauss-Seidel takes advantage of the previously calculated, in the same iteration, values for the above and to the left temperatures. Resulting in faster convergences at the expense of parallelisation, and, as we'll discover in Section \ref{sec:prelim}, computation speed. 
+\begin{lstlisting}[style=cstyle, 
+caption=Main logic, 
+label=lst:logic, 
+firstnumber=86]
+    while (difmax > tol && iter < MAX_ITER)
+    {
+        iter++;
+
+        if (!withGauss)
+        { // Jacobi
+            for (int i = 1; i <= nx; i++)
+            {
+                for (int j = 1; j <= ny; j++)
+                {
+                    tnew[i][j] = (t[i - 1][j] + t[i + 1][j] + t[i][j - 1] + t[i][j + 1]) / 4.0;
+                }
+            }
+
+            difmax = 0.0;
+            for (int i = 1; i <= nx; i++)
+            {
+                for (int j = 1; j <= ny; j++)
+                {
+                    double diff = fabs(tnew[i][j] - t[i][j]);
+                    if (diff > difmax)
+                    {
+                        difmax = diff;
+                    }
+                }
+            }
+
+            for (int i = 1; i <= nx; i++)
+            {
+                for (int j = 1; j <= ny; j++)
+                {
+                    t[i][j] = tnew[i][j];
+                }
+            }
+        }
+        else
+        { // Gauss-Seidel
+            difmax = 0.0;
+            for (int i = 1; i <= nx; i++)
+            {
+                for (int j = 1; j <= ny; j++)
+                {
+                    double current = t[i][j];
+                    t[i][j] = (t[i - 1][j] + t[i + 1][j] + t[i][j - 1] + t[i][j + 1]) / 4.0;
+
+                    double diff = fabs(t[i][j] - current);
+                    if (diff > difmax)
+                    {
+                        difmax = diff;
+                    }
+                }
+            }
+        }
+    }
+\end{lstlisting}
+
+Prior to the main logic, we also do an initalisation of our main 2D array and establish the boundaries stipulated in the coursework, including using my student ID for the right boundary. We also changed the top and bottom boundaries to be "dominant" and extend themselves to the corners for aesthetic purposes, as seen in Table \ref{tab:boundaries}.
+\begin{lstlisting}[style=cstyle, 
+caption=Boundary conditions, 
+label=lst:boundary, 
+firstnumber=67]
+    // Set boundary conditions
+    for (int i = 1; i <= nx + 1; i++)
+    {
+        t[i][0] = 30.0;      // left
+        t[i][ny + 1] = 28.0; // right
+    }
+    for (int j = 0; j <= ny; j++)
+    {
+        t[0][j] = 15.0;     // top
+        t[nx + 1][j] = 5.0; // bottom
+    }
+\end{lstlisting}
+
+The final modification is perhaps the most obvious one, as we added a timer tracking the time the main logic loop in Listing \ref{lst:logic} takes to complete. We chose to use the \code{omp_get_wtime()} time function of the OpenMP library because it provides a convenient way to get our time in seconds and, importantly, is cross compatible between Linux and Windows, making development much easier.
+\begin{lstlisting}[style=cstyle, 
+caption=Timer code, 
+label=lst:timer, 
+firstnumber=82,
+escapeinside={(*@}{@*)}]
+    double start, end;
+    // Start timer
+    start = omp_get_wtime();
+    
+    /* ... Main logic in Listing 6 ... */ (*@\setcounter{lstnumber}{141}@*)
+    
+    // finish timer
+    end = omp_get_wtime();
+    double elapsed = end - start;
+\end{lstlisting}
+
+\subsubsection{Observations}
+\label{sec:prelim}
+Running a simple test of $200\times200$ yields very interesting results, both with Jacobi and Gauss-Seidel and the different optimisation levels available to use using the GNU C Compiler (\code{gcc}). 
+Table \ref{tab:prelim} shows us that we get a significant difference between the Jacobi and Gauss-Seidel algorithm, showing that Gauss-Seidel is around $\approx2.24$ times faster if no compiler optimisation, \code{-O0}, was used. However, and interestingly, we see a much different story at \code{-O2} optimisation, as Jacobi is actually $\approx1.14$ times faster than Gauss-Seidel. 
+
+The most likely reason being that the compiler is optimising Jacobi to use vectorised calculations with SIMD (Single Instruction, Multiple Data), meaning the CPU can perform several calculations with one instruction. This is possible thanks to Jacobi depending only on the previous array ($k$), which is set data, whereas Gauss-Seidel is dependent on the current array's ($k+1$) new values, preventing the CPU from fully vectorising the operation. 
+
+So, even though Gauss-Seidel gets under the tolerance threshold in around $\approx48\%$ less iterations, Jacobi is slightly faster to compute given the right optimisations. 
+
+A full set of performance tests and observations, including other sizes and optimisation levels can be found in Section \ref{sec:3}.
+
+\begin{table}[H]
+    \centering
+    \small
+    \begin{threeparttable}
+    \begin{tabular}{|c|c|c|c|c|c|}
+        \hline
+        \textbf{Size} & \textbf{Algorithm} & \textbf{Optimisation} & \textbf{Iterations} &\textbf{Max Difference} & \textbf{Time}\tnote{*} \\
+        \hline
+        \multirow{4}{*}{\bm{$200\times200$}}  & \multirow{2}{*}{\textbf{Jacobi}} & -O0 & 24{\small,}844 & 0.0000999916 & 17.10534469 \\
+        && -O2 & 24{\small,}844 & 0.0000999916 & 3.028622033 \\
+        \cline{2-6}
+        &\multirow{2}{*}{\textbf{Gauss-Seidel}}& -O0 & 15{\small,}275 & 0.0000999756 & 7.640429733 \\
+        && -O2 & 15{\small,}275 & 0.0000999756 & 3.477661726 \\
+        \hline
+    \end{tabular}
+    \begin{tablenotes}\footnotesize
+        \item[*] In seconds, averaged from 5 runs. Measured on the University of Greenwich's HPC computer, node \code{gm-hpc2-node027}
+    \end{tablenotes}
+    \end{threeparttable}
+    \caption{Preliminary results}
+    \label{tab:prelim}
+\end{table}
+
+
+\subsection{Step 2 - Parallelising the solution}
+\subsubsection{Preamble}
+After having experimented with the serial version, we are now tasked with parallelising it in the interest of observing performance improvements and exploring quirks, pros and cons about parallelisation. 
+\subsubsection{Code changes}
+We will begin our report on parallelisation by going over the code changes we introduced to the original \code{jacobiSerial.c} file in the copy renamed \code{jacobiParallel.c}.
+
+Starting with the basic changes, Listing \ref{lst:pargs} shows an addition to the input arguments of the code, \code{nthreads}. 
+\begin{lstlisting}[style=cstyle, 
+caption=Parallel version arguments, 
+label=lst:pargs, 
+firstnumber=18]
+    if (argc < 5 || strcmp(argv[1], "-h") == 0 || strcmp(argv[1], "--help") == 0)
+    {
+        fprintf(stderr, "Usage: %s <nx> <ny> <tolerance> <nthreads> <OPTIONAL -wop (without printing result)> <OPTIONAL -wg (with Gauss-Seidel)>\n", argv[0]);
+        return 1;
+    }
+\end{lstlisting}
+
+Thus, adding the following to the argument list in Section \ref{sec:scode}:
+\begin{enumerate}
+\setcounter{enumi}{5}
+    \item \code{nthreads} Number of threads that OpenMP is allowed to use. 
+\end{enumerate}
+
+Given the argument above, we proceed to use it in Listing \ref{lst:threads} in order to programatically tell OpenMP to use the amount of threads the user (or SLURM script) has passed into the program. 
+\begin{lstlisting}[style=cstyle, 
+caption=Setting the number of threads, 
+label=lst:threads, 
+firstnumber=28]
+    // thread allocation
+    const int nthreads = atoi(argv[4]);
+    omp_set_num_threads(nthreads);
+\end{lstlisting}
+
+The rest of the code remains mostly the same with the big exception being the main logic loop and its two algorithm branches, which have now been adapted to be parallelised using \code{#pragma} directives. 
+
+Starting with the Jacobi implementation, the focus of this coursework, we can observe in Listing \ref{lst:pjacobi} that the main change has been the addition of the \code{#pragma} directives, a parallel region with \code{default(shared)} so that variables are treated as shared by default, saving us from listing \code{t}, \code{tnew}, \code{nx}, etc. explicitly. 
+
+This region surrounds the main code we saw in Listing \ref{lst:logic}. The main loop and the calculation of the difference has been merged together, something we could have done in the original version as well, but changed in the parallel version as we benefit more from not having an extra loop. 
+
+We placed this main loop under a \code{#pragma omp for} section, indicating OpenMP that this is what should be parallelised. We have also added a \code{reduction(max:difmax)} clause to the section which will perform the comparison of the bigger value between threads as they calculate their assigned load. The loads are assigned with \code{schedule(static)} balancing, as all operations are uniform across the entire grid, making partitioning them easier as no partition would incur in heavier operations than the other.
+\begin{lstlisting}[style=cstyle, 
+caption=Parallelised Jacobi, 
+label=lst:pjacobi, 
+firstnumber=94]
+    if (!withGauss)
+    { // Jacobi
+        difmax = 0.0;
+        #pragma omp parallel default(shared)
+        {
+            #pragma omp for schedule(static) reduction(max : difmax)
+            for (int i = 1; i <= nx; i++)
+            {
+                for (int j = 1; j <= ny; j++)
+                {
+                    tnew[i][j] = (t[i - 1][j] + t[i + 1][j] + t[i][j - 1] + t[i][j + 1]) / 4.0;
+                    double diff = fabs(tnew[i][j] - t[i][j]);
+                    if (diff > difmax)
+                    {
+                        difmax = diff;
+                    }
+                }
+            }
+    
+            #pragma omp for schedule(static)
+            for (int i = 1; i <= nx; i++)
+            {
+                for (int j = 1; j <= ny; j++)
+                {
+                    t[i][j] = tnew[i][j];
+                }
+            }
+        }
+    }
+\end{lstlisting}
+
+Following the changes to the Jacobi algorithm, we proceed to do the same for the Gauss-Seidel branch in Listing \ref{lst:pgauss}. Gauss-Seidel however, has a caveat when it comes down to parallelisation, if we recall the Gauss-Seidel equation (\ref{eq:gauss}) we will see that parallelising Gauss-Seidel is not possible as is, since we are depending on the same array where operations are potentially still taking place, it is not loop independent. 
+
+With that said, there is a technique that allows us to parallelise Gauss-Seidel, and that is the Red-Black Ordering technique. This technique consists in creating two \code{for} loops that perform operations on even and odd places of the grid. It needs to be done in order (meaning we cannot use \code{nowait} clauses in the first loop) since the second loop will depend on the first one's calculations but, it then becomes loop independent and each loop can be parallelised. 
+\begin{lstlisting}[style=cstyle, 
+caption=Parallelised Gauss-Seidel, 
+label=lst:pgauss, 
+firstnumber=123]
+    else
+    { // Gauss-Seidel
+        difmax = 0.0;
+        #pragma omp parallel default(shared)
+        {
+            //red
+            #pragma omp for schedule(static) reduction(max:difmax)
+            for (int i = 1; i <= nx; i++)
+            {
+                for (int j = 1; j <= ny; j++)
+                {
+                    if((i + j) % 2 == 0){
+                        double current = t[i][j];
+                        t[i][j] = (t[i - 1][j] + t[i + 1][j] + t[i][j - 1] + t[i][j + 1]) / 4.0;
+    
+                        double diff = fabs(t[i][j] - current);
+                        if (diff > difmax)
+                        {
+                            difmax = diff;
+                        }
+                    }
+                }
+            }
+    
+            //black
+            #pragma omp for schedule(static) reduction(max:difmax)
+            for (int i = 1; i <= nx; i++)
+            {
+                for (int j = 1; j <= ny; j++)
+                {
+                    if((i + j) % 2 != 0){
+                        double current = t[i][j];
+                        t[i][j] = (t[i - 1][j] + t[i + 1][j] + t[i][j - 1] + t[i][j + 1]) / 4.0;
+    
+                        double diff = fabs(t[i][j] - current);
+                        if (diff > difmax)
+                        {
+                            difmax = diff;
+                        }
+                    }
+                }
+            }
+        }
+    }
+\end{lstlisting}
+
+An issue that arose during the parallelisation of Jacobi that blindsided me was the position of the \code{difmax} reset, which, in the serial code, was between the main calculation loop and the difference evaluation. This was not an issue in the serial code since it wasn't being used by multiple threads at once. However, in the parallel code we had to move this outside of the \code{#pragma parallel} region since it's a shared variable (and also a target for the reducer) used by all threads and thus, need to be reset before the threads are created so they all get the same initial value. Not doing so was causing undefined behavior (UB). 
+
+Another observation when we were modifying that came to mind when reasoning about the "copying" loop in Jacobi, where we copy \code{tnew} into \code{t}. The premise was simple, "can't we not skip this loop altogether by simply swapping the whole variable? After all, they are both the same size and type of array." And indeed, this is possible with something like the code in Listing \ref{lst:example}. However, a subtle bug arises if we only perform this swap and it's got to do with the way we initialised \code{tnew}, or rather the fact we didn't. We use \code{tnew} to write the new calculations however, until it hits that first "copy" loop its boundaries will remain at NULL (or rather, pointing at random addresses). The fix is simple, we initialise the \code{tnew} array alongside \code{t} like we do in Listing \ref{lst:boundary} with the same boundaries. 
+
+Ultimately, we decided not to do this and leave the code relatively unchanged from the serial version to more easily highlight the parallel exercise, since we could have also done this in the original serial code.
+
+\begin{lstlisting}[style=cstyle, 
+caption=Swap example, 
+label=lst:example]
+    double (*tmp)[ny + 2] = t;
+    t = tnew;
+    tnew = tmp;
+\end{lstlisting}
+
+\subsubsection{Observations}
+We will perform a series of observations on a simple $12\times12$ grid. We will keep these measurements relatively simple as we will be providing a more robust set of performance tests in Section \ref{sec:3}. All tests will be run on programs generated with \code{-O2} compilation flags, with a tolerance of 0.0001 and run in the University of Greenwich's HPC's node \code{gm-hpc2-node027}. 
+Since we are going to be running small tests and we need to get the results from the console, rather than using the main slurm script we used the following command to "enter" a node with the appropriate resources and run the script from there directly. 
+\begin{lstlisting}[style=slurmstyle]
+    salloc --partition COMP1680-omp -n 1 -N 1 -c 8 srun --cpus-per-task=8 --pty bash
+\end{lstlisting}
+
+We begin our test with a single run of the serial version. Table \ref{tab:12by12serial} shows the grid with the resulting numbers, this run took 0.000100655 seconds to execute, converged in 289 iterations and the maximum difference was \num{9.8929e-05}.
+\jacobi{%
+{15.000,15.000,15.000,15.000,   15.000,  15.000,   15.000,   15.000,   15.000,   15.000,  15.000,   15.000,   15.000,   30.000},%
+{30.000,   22.422,   19.392,   17.958,   17.192,  16.768,   16.561,   16.524,   16.653,   16.983,  17.619,   18.840,   21.448,   28.000},%
+{30.000,   25.296,   22.188,   20.247,   19.041,  18.319,   17.952,   17.883,   18.106,   18.660,  19.652,   21.292,   23.952,   28.000},%
+{30.000,   26.573,   23.817,   21.801,   20.407,  19.515,   19.043,   18.950,   19.227,   19.901,  21.035,   22.726,   25.069,   28.000},%
+{30.000,   27.178,   24.707,   22.733,   21.271,  20.291,   19.756,   19.645,   19.950,   20.681,  21.861,   23.506,   25.597,   28.000},%
+{30.000,   27.433,   25.101,   23.152,   21.653,  20.619,   20.046,   19.924,   20.247,   21.014,  22.219,   23.842,   25.815,   28.000},%
+{30.000,   27.454,   25.111,   23.121,   21.569,  20.488,   19.885,   19.758,   20.101,   20.907,  22.161,   23.826,   25.819,   28.000},%
+{30.000,   27.270,   24.767,   22.653,   21.012,  19.877,   19.249,   19.121,   19.490,   20.350,  21.693,   23.483,   25.636,   28.000},%
+{30.000,   26.860,   24.035,   21.710,   19.951,  18.759,   18.111,   17.989,   18.386,   19.312,  20.778,   22.776,   25.242,   28.000},%
+{30.000,   26.135,   22.803,   20.201,   18.323,  17.095,   16.447,   16.335,   16.755,   17.734,  19.329,   21.602,   24.554,   28.000},%
+{30.000,   24.877,   20.839,   17.968,   16.045,  14.852,   14.245,   14.151,   14.564,   15.538,  17.202,   19.748,   23.373,   28.000},%
+{30.000,   22.535,   17.709,   14.788,   13.036,  12.023,   11.530,   11.461,   11.810,   12.655,  14.192,   16.813,   21.191,   28.000},%
+{30.000,   17.552,   12.675,   10.437,    9.287,   8.675,    8.389,    8.353,    8.560,    9.078,  10.098,   12.123,   16.578,   28.000},%
+{5.000 ,   5.000 ,   5.000 ,   5.000 ,   5.000 ,  5.000 ,   5.000 ,   5.000 ,   5.000 ,   5.000 ,  5.000 ,   5.000 ,   5.000 ,  28.000},%
+}{|c|cccccccccccc|c|}{tab:12by12serial}{$12\times12$ serial run}%
+
+Next, we perform the tests on the parallel version, with different number of threads for each test. Starting with 1 thread only, Table \ref{tab:12by12p1} shows us that our parallel code does not have a different output than the serial version. We also do not see any difference in the iterations (still 289) and the maximum difference (still \num{9.8929e-05}).
+
+\jacobi{%
+  {15.000,   15.000,   15.000,   15.000,   15.000,   15.000,  15.000,15.000, 15.000, 15.000, 15.000, 15.000, 15.000,30.000},%
+  {30.000,   22.422,   19.392,   17.958,   17.192,   16.768,  16.561,16.524, 16.653, 16.983, 17.619, 18.840, 21.448,28.000},%
+  {30.000,   25.296,   22.188,   20.247,   19.041,   18.319,  17.952,17.883, 18.106, 18.660, 19.652, 21.292, 23.952,28.000},%
+  {30.000,   26.573,   23.817,   21.801,   20.407,   19.515,  19.043,18.950, 19.227, 19.901, 21.035, 22.726, 25.069,28.000},%
+  {30.000,   27.178,   24.707,   22.733,   21.271,   20.291,  19.756,19.645, 19.950, 20.681, 21.861, 23.506, 25.597,28.000},%
+  {30.000,   27.433,   25.101,   23.152,   21.653,   20.619,  20.046,19.924, 20.247, 21.014, 22.219, 23.842, 25.815,28.000},%
+  {30.000,   27.454,   25.111,   23.121,   21.569,   20.488,  19.885,19.758, 20.101, 20.907, 22.161, 23.826, 25.819,28.000},%
+  {30.000,   27.270,   24.767,   22.653,   21.012,   19.877,  19.249,19.121, 19.490, 20.350, 21.693, 23.483, 25.636,28.000},%
+  {30.000,   26.860,   24.035,   21.710,   19.951,   18.759,  18.111,17.989, 18.386, 19.312, 20.778, 22.776, 25.242,28.000},%
+  {30.000,   26.135,   22.803,   20.201,   18.323,   17.095,  16.447,16.335, 16.755, 17.734, 19.329, 21.602, 24.554,28.000},%
+  {30.000,   24.877,   20.839,   17.968,   16.045,   14.852,  14.245,14.151, 14.564, 15.538, 17.202, 19.748, 23.373,28.000},%
+  {30.000,   22.535,   17.709,   14.788,   13.036,   12.023,  11.530,11.461, 11.810, 12.655, 14.192, 16.813, 21.191,28.000},%
+  {30.000,   17.552,   12.675,   10.437,    9.287,    8.675,   8.389, 8.353,  8.560,  9.078, 10.098, 12.123, 16.578,28.000},%
+  { 5.000,    5.000,    5.000,    5.000,    5.000,    5.000,   5.000, 5.000,  5.000,  5.000,  5.000,  5.000,  5.000,28.000},%
+}{|c|cccccccccccc|c|}{tab:12by12p1}{$12\times12$ parallel run with 1 thread}%
+
+However, what we do see is a difference in the time it took to converge, clocking in at 0.000394067 seconds to execute. This is to be expected, as using OpenMP's parallelism directives incur in overhead as the compiler re-writes your code and adapts it for multi-threading. 
+
+Table \ref{tab:12by12p2}, which displays the run on 2 threads, shows that, once again, the values haven't changed, so we can be sure our code is working correctly. The values of the iterations and the max difference still remain the same. However, we see again see a difference in the run time as this time around it took 0.000789564 seconds to execute. Showing that the more cores we add, the more of an overhead we're incurring.  
+\jacobi{%
+  {15.000,   15.000,   15.000,   15.000,   15.000,   15.000,  15.000,15.000, 15.000, 15.000, 15.000, 15.000, 15.000,30.000},%
+  {30.000,   22.422,   19.392,   17.958,   17.192,   16.768,  16.561,16.524, 16.653, 16.983, 17.619, 18.840, 21.448,28.000},%
+  {30.000,   25.296,   22.188,   20.247,   19.041,   18.319,  17.952,17.883, 18.106, 18.660, 19.652, 21.292, 23.952,28.000},%
+  {30.000,   26.573,   23.817,   21.801,   20.407,   19.515,  19.043,18.950, 19.227, 19.901, 21.035, 22.726, 25.069,28.000},%
+  {30.000,   27.178,   24.707,   22.733,   21.271,   20.291,  19.756,19.645, 19.950, 20.681, 21.861, 23.506, 25.597,28.000},%
+  {30.000,   27.433,   25.101,   23.152,   21.653,   20.619,  20.046,19.924, 20.247, 21.014, 22.219, 23.842, 25.815,28.000},%
+  {30.000,   27.454,   25.111,   23.121,   21.569,   20.488,  19.885,19.758, 20.101, 20.907, 22.161, 23.826, 25.819,28.000},%
+  {30.000,   27.270,   24.767,   22.653,   21.012,   19.877,  19.249,19.121, 19.490, 20.350, 21.693, 23.483, 25.636,28.000},%
+  {30.000,   26.860,   24.035,   21.710,   19.951,   18.759,  18.111,17.989, 18.386, 19.312, 20.778, 22.776, 25.242,28.000},%
+  {30.000,   26.135,   22.803,   20.201,   18.323,   17.095,  16.447,16.335, 16.755, 17.734, 19.329, 21.602, 24.554,28.000},%
+  {30.000,   24.877,   20.839,   17.968,   16.045,   14.852,  14.245,14.151, 14.564, 15.538, 17.202, 19.748, 23.373,28.000},%
+  {30.000,   22.535,   17.709,   14.788,   13.036,   12.023,  11.530,11.461, 11.810, 12.655, 14.192, 16.813, 21.191,28.000},%
+  {30.000,   17.552,   12.675,   10.437,    9.287,    8.675,   8.389, 8.353,  8.560,  9.078, 10.098, 12.123, 16.578,28.000},%
+  { 5.000,    5.000,    5.000,    5.000,    5.000,    5.000,   5.000, 5.000,  5.000,  5.000,  5.000,  5.000,  5.000,28.000},%
+}{|c|cccccccccccc|c|}{tab:12by12p2}{$12\times12$ parallel run with 2 threads}%
+
+The tests that follow show similar results, values, iterations, and difference is unchanging but, at 4 threads we are seeing 0.001241414 seconds of execution time and at 8 threads 0.002072176 seconds. This gives us a clear indication of how much threading can be a hindrance when parallelising unnecessarily or prematurely. Given a small set, parallelising this specific problem isn't an advisable option, by the time the program has finished partitioning the problem, setting up threads, joining them together, etc. The serial code would have finished. 
+
+For completeness sake, we performed the same tests using the Gauss-Seidel algorithms and found similar results comparing serial code with parallel, and the differences in the number of threads.
+
+Our grid of values, naturally, display ever so slightly different as illustrated in Table \ref{tab:12by12gss}, which represents a serial run of a Gauss-Seidel solution, and the number of iterations has also changed, requiring fewer iterations to converge at 159 with a maximum difference of \num{9.48947e-05}. Clocking in at 0.000078035 seconds it was slightly faster than the serial version of Jacobi, however, with such a small size and quick test we cannot come to the conclusion that Gauss-Seidel is faster at optimisation \code{-O2}.
+\jacobi{%
+{15.000,15.000,15.000,15.000,15.000,15.000,15.000,15.000,15.000,15.000,15.000,15.000,15.000, 30.000},%
+{30.000,22.422,19.392,17.958,17.191,16.768,16.561,16.524,16.653,16.983,17.618,18.840,21.448, 28.000},%
+{30.000,25.296,22.188,20.247,19.041,18.318,17.951,17.882,18.105,18.660,19.651,21.292,23.952, 28.000},%
+{30.000,26.573,23.817,21.801,20.406,19.514,19.042,18.948,19.226,19.900,21.034,22.725,25.069, 28.000},%
+{30.000,27.178,24.707,22.732,21.270,20.289,19.755,19.644,19.949,20.680,21.860,23.506,25.597, 28.000},%
+{30.000,27.433,25.100,23.151,21.652,20.618,20.045,19.923,20.246,21.012,22.218,23.841,25.814, 28.000},%
+{30.000,27.453,25.110,23.120,21.567,20.486,19.884,19.756,20.099,20.905,22.160,23.825,25.819, 28.000},%
+{30.000,27.270,24.767,22.652,21.011,19.875,19.247,19.119,19.488,20.349,21.692,23.482,25.635, 28.000},%
+{30.000,26.860,24.034,21.709,19.950,18.757,18.109,17.987,18.385,19.311,20.776,22.775,25.241, 28.000},%
+{30.000,26.135,22.802,20.200,18.322,17.094,16.445,16.334,16.753,17.732,19.328,21.601,24.554, 28.000},%
+{30.000,24.877,20.839,17.968,16.044,14.851,14.244,14.150,14.562,15.537,17.201,19.747,23.373, 28.000},%
+{30.000,22.535,17.709,14.787,13.035,12.022,11.529,11.460,11.809,12.654,14.191,16.813,21.191, 28.000},%
+{30.000,17.552,12.675,10.437, 9.287, 8.674, 8.389, 8.352, 8.560, 9.078,10.098,12.122,16.578, 28.000},%
+{5.000 ,5.000 ,5.000 ,5.000 ,5.000 ,5.000 ,5.000 ,5.000 ,5.000 ,5.000 ,5.000 ,5.000 ,5.000 ,28.000},%
+}{|c|cccccccccccc|c|}{tab:12by12gss}{$12\times12$ Gauss-Seidel serial run}%
+
+This is interesting because, after running the parallel Red-Black Ordering version, we encounter slightly different numbers, even if Table \ref{tab:12by12gs1} shows us very similar values, it took it 157 iterations to converge with a maximum difference of \num{9.89558e-05}. At 1 thread it took 0.00030174 seconds to execute, which, once again, shows us that consistent overhead effect that bringing parallelism to a small set has on the run time. 
+
+\jacobi{%
+{15.000,15.000,15.000,15.000,15.000,15.000,15.000,15.000,15.000,15.000,15.000,15.000,15.000, 30.000},%%
+{30.000,22.422,19.392,17.957,17.191,16.768,16.561,16.524,16.653,16.983,17.618,18.840,21.448, 28.000},%%
+{30.000,25.296,22.188,20.247,19.041,18.318,17.951,17.882,18.105,18.660,19.651,21.292,23.952, 28.000},%%
+{30.000,26.573,23.817,21.800,20.406,19.514,19.042,18.948,19.226,19.900,21.034,22.725,25.069, 28.000},%%
+{30.000,27.178,24.707,22.732,21.270,20.289,19.755,19.644,19.949,20.680,21.860,23.506,25.597, 28.000},%%
+{30.000,27.433,25.100,23.151,21.651,20.618,20.045,19.923,20.246,21.012,22.218,23.841,25.814, 28.000},%%
+{30.000,27.453,25.110,23.120,21.567,20.486,19.884,19.756,20.099,20.905,22.160,23.826,25.819, 28.000},%%
+{30.000,27.270,24.766,22.652,21.011,19.875,19.247,19.120,19.488,20.349,21.692,23.482,25.636, 28.000},%%
+{30.000,26.860,24.034,21.709,19.950,18.757,18.109,17.987,18.385,19.311,20.776,22.775,25.241, 28.000},%%
+{30.000,26.135,22.802,20.200,18.322,17.094,16.445,16.334,16.754,17.732,19.328,21.601,24.554, 28.000},%%
+{30.000,24.877,20.839,17.968,16.044,14.851,14.244,14.150,14.563,15.538,17.201,19.747,23.373, 28.000},%%
+{30.000,22.535,17.709,14.787,13.035,12.022,11.529,11.460,11.809,12.654,14.192,16.813,21.191, 28.000},%%
+{30.000,17.552,12.675,10.437, 9.287, 8.674, 8.389, 8.352, 8.560, 9.078,10.098,12.122,16.578, 28.000},%%
+{5.000 ,5.000 ,5.000 ,5.000 ,5.000 ,5.000 ,5.000 ,5.000 ,5.000 ,5.000 ,5.000 ,5.000 ,5.000 ,28.000},%%
+}{|c|cccccccccccc|c|}{tab:12by12gs1}{$12\times12$ parallel Gauss-Seidel run with 1 thread}%
+
+
+Perhaps more interestingly, we observed an execution time of 0.000559612 seconds for 2 threads, and 0.000903443 and 0.00137681 seconds for 4 and 8 threads respectively, which in contrast to the Jacobi version, we can see a slower rate of overhead slowdown for Red-Black.
+
+Putting all these observations together, Figure \ref{fig:12by12runtimes} shows us a clear slow down for both algorithms compared to their serial counterpart the more threads we introduce into the mix, which is par for the course given the overhead. However, once again, these are quick tests on a $12\times12$ grid, and whilst its a great size to illustrate the problem with parallelism overhead, any observation should be taken with a grain of salt, and any conclusion held until we run the appropriate performance tests that we will run in Section \ref{sec:3}.
+
+\begin{figure}[H]
+    \centering
+    \begin{threeparttable}
+    \begin{tikzpicture}
+    \begin{axis}[
+        width=\textwidth,
+        height=10cm,
+        xlabel={Number of threads},
+        ylabel={Runtime (ms)},
+        xtick={0,1,2,3,4},
+        xticklabels={Serial\tnote{*},1,2,4,8},
+        xmin=-0.3, xmax=4.3,
+        ymin=0,
+        scaled y ticks=false,
+        yticklabel style={/pgf/number format/fixed,
+                          /pgf/number format/precision=1},
+        y filter/.expression={y*1000},
+        grid=both,
+        minor grid style={gray!15},
+        major grid style={gray!40},
+        legend pos=north west,
+        legend cell align=left,
+    ]
+    
+    \addplot[blue, thick, dotted, mark=square*, forget plot] coordinates {
+        (0,0.000100655) (1,0.000394067)
+    };
+    \addplot[blue, thick, mark=square*] coordinates {
+        (1,0.000394067) (2,0.000789564)
+        (3,0.001241414) (4,0.002072176)
+    };
+    \addlegendentry{Jacobi}
+    
+    \addplot[red, thick, dotted, mark=triangle*, forget plot] coordinates {
+        (0,0.000078035) (1,0.00030174)
+    };
+    \addplot[red, thick, mark=triangle*] coordinates {
+        (1,0.00030174) (2,0.000559612)
+        (3,0.000903443) (4,0.00137681)
+    };
+    \addlegendentry{Gauss-Seidel}
+    
+    \end{axis}
+    \end{tikzpicture}
+    \begin{tablenotes}\footnotesize
+        \item[*] The leftmost point is the serial implementation. The remaining points are the parallel versions at 1, 2, 4 and 8 threads.
+    \end{tablenotes}
+    \end{threeparttable}
+    \caption{Runtime of Jacobi and Gauss-Seidel on a $12\times12$ grid.}
+    \label{fig:12by12runtimes}
+\end{figure}
+
+We can illustrate this better by plotting the Speedup (see equation \ref{eq:speedup}) at this small size in Figure \ref{fig:speedup12}, though in this case it is an exemplary case of a slow down due to the discussed overhead. Even running the parallel code with 1 thread incurs in a slight time penalty compared to the serial code. 
+\overheadspeedupfigure{12\times12}{fig:speedup12}{
+    \speeduplineextra{jc2}{Jacobi -O2}{0.000100655}{0.000394067}{0.000789564}{0.001241414}{0.002072176}
+    \speeduplineextra{gs2}{Gauss-Seidel -O2}{0.000078035}{0.00030174}{0.000559612}{0.000903443}{0.00137681}
+}{Speedup of Jacobi and Gauss-Seidel against number of threads on a $12\times12$ grid.}
+
+A complete set of screenshots of the results of the console of the above runs in Windows Terminal is provided in \hyperref[ap:B]{Appendix B}.
+
+\subsection{Step 3 - Performance evaluation}
+\label{sec:3}
+\subsubsection{Serial version}
+\label{sec:serial}
+We will begin our baseline observations with the serialised version of the solution, set to a maximum iteration limit of $2{\small,}000{\small,}000$.
+
+The test cases we will be using will be grids of \bm{$200\times200$},  \bm{$500\times500$}, \bm{$1{\small,}000\times1{\small,}000$}, and \bm{$2{\small,}000\times2{\small,}000$} respectively, and a tolerance of 0.0001. 
+
+Table \ref{tab:serial} shows us the serial runs of these sizes, with some interesting results when it comes to optimisation, the difference between Jacobi and Gauss-Seidel algorithms and perhaps most importantly, how a problem such as this grows exponentially more computationally expensive to solve. 
+
+\begin{table}[H]
+    \centering
+    \small
+    \begin{threeparttable}
+    \begin{tabular}{|c|c|c|c|c|c|}
+        \hline
+        \textbf{Size} & \textbf{Algorithm} & \textbf{Optimisation} & \textbf{Iterations} &\textbf{Max Difference} & \textbf{Time}\tnote{*} \\
+        \hline
+        \multirow{6}{*}{\bm{$200\times200$}}  & \multirow{3}{*}{\textbf{Jacobi}} & -O0 & 24{\small,}844 & 0.0000999916 & 17.10534469 \\
+        && -O1 & 24{\small,}844 & 0.0000999916 & 5.260117013 \\
+        && -O2 & 24{\small,}844 & 0.0000999916 & 3.028622033 \\
+        \cline{2-6}
+        &\multirow{3}{*}{\textbf{Gauss-Seidel}}& -O0 & 15{\small,}275 & 0.0000999756 & 7.640429733 \\
+        && -O1 & 15{\small,}275 & 0.0000999756 & 3.495393018 \\
+        && -O2 & 15{\small,}275 & 0.0000999756 & 3.477661726 \\
+        \hline
+        \multirow{6}{*}{\bm{$500\times500$}} & \multirow{3}{*}{\textbf{Jacobi}} & -O0 & 60{\small,}814 & 0.0000999987 & 244.7120235 \\
+        && -O1 & 60{\small,}814 & 0.0000999987 & 78.94342663 \\
+        && -O2 & 60{\small,}814 & 0.0000999987 & 46.10924734 \\
+        \cline{2-6}
+        &\multirow{3}{*}{\textbf{Gauss-Seidel}} & -O0 & 48{\small,}382 & 0.0000999964 & 141.8409454 \\
+        && -O1 & 48{\small,}382 & 0.0000999964 & 65.37383351 \\
+        && -O2 & 48{\small,}382 & 0.0000999964 & 65.26374128 \\
+        \hline
+        \multirow{6}{*}{\bm{$1000\times1000$}} & \multirow{3}{*}{\textbf{Jacobi}} & -O0 & 60{\small,}330 & 0.0000999996 & 934.3268446 \\
+        && -O1 & 60{\small,}330 & 0.0000999996 & 329.4987461 \\
+        && -O2 & 60{\small,}330 & 0.0000999996 & 167.6344192 \\
+        \cline{2-6}
+        &\multirow{3}{*}{\textbf{Gauss-Seidel}} & -O0 & 58{\small,}779 & 0.0000999991 & 665.3313748 \\
+        && -O1 & 58{\small,}779 & 0.0000999991 & 298.9989186 \\
+        && -O2 & 58{\small,}779 & 0.0000999991 & 299.1910497 \\
+        \hline
+        \multirow{6}{*}{\bm{$2000\times2000$}} & \multirow{3}{*}{\textbf{Jacobi}} & -O0 & 60{\small,}515 & 0.0000999987 & 3531.368113 \\
+        && -O1 & 60{\small,}515 & 0.0000999987 & 1475.301963 \\
+        && -O2 & 60{\small,}515 & 0.0000999987 & 1056.854319 \\
+        \cline{2-6}
+        &\multirow{3}{*}{\textbf{Gauss-Seidel}} & -O0 & 60{\small,}639 & 0.0000999996 & 2538.400803 \\
+        && -O1 & 60{\small,}639 & 0.0000999996 & 1178.30409 \\
+        && -O2 & 60{\small,}639 & 0.0000999996 & 1166.116814 \\
+        \hline
+    \end{tabular}
+    \begin{tablenotes}\footnotesize
+        \item[*] In seconds, averaged from 5 runs. Measured on the University of Greenwich's HPC computer, node \code{gm-hpc2-node027}
+    \end{tablenotes}
+    \end{threeparttable}
+    \caption{Serialised results}
+    \label{tab:serial}
+\end{table}
+
+One of the most surprising findings was how an optimised (\code{-O2}) Jacobi seems to beat Gauss-Seidel solutions by a few seconds, which corroborate our initial observations in Section \ref{sec:prelim} and highlights the importance of optimising our code. 
+
+On the point of optimisation, it is worth noting that we are using compiler optimisation for these tests which \textbf{can} have issues since we do not have control of \textbf{how} the code is being changed, at \code{-O3} there would be less guarantees that the results would be accurate. 
+
+Figure \ref{fig:serialoptimisations} perfectly illustrates how optimisation can dramatically decrease the execution time of our code but also some of those issues with optimisation, in the case of Gauss-Seidel diminishing returns past optimisation \code{-O1} with some test cases running slower in fact. Whilst numbers look identical, it seems odd that more optimisation would cause a slight slowdown and would be a red flag to observe those results with a fine comb. 
+ 
+
+\begin{figure}[H]
+    \centering
+    \begin{threeparttable}
+    \begin{tikzpicture}
+    \begin{groupplot}[
+        group style={
+            group size=2 by 2,
+            horizontal sep=2cm,
+            vertical sep=2.2cm,
+            xlabels at=edge bottom,
+            ylabels at=edge left,
+        },
+        width=0.48\textwidth,
+        height=6.5cm,
+        xlabel={Optimisation level},
+        ylabel={Runtime (s)},
+        xtick={0,1,2},
+        xticklabels={-O0,-O1,-O2},
+        xmin=-0.3, xmax=2.3,
+        ymin=0,
+        scaled y ticks=false,
+        yticklabel style={/pgf/number format/fixed,
+                          /pgf/number format/precision=0},
+        grid=both,
+        minor grid style={gray!15},
+        major grid style={gray!40},
+        legend cell align=left,
+        title style={font=\bfseries},
+    ]
+
+    % 200x200
+    \nextgroupplot[title={$\bm{200\times200}$}, legend pos=north east]
+    \addplot[blue, thick, mark=square*] coordinates {
+        (0,17.10534469) (1,5.260117013) (2,3.028622033)
+    };
+    \addlegendentry{Jacobi}
+    \addplot[red, thick, mark=triangle*] coordinates {
+        (0,7.640429733) (1,3.495393018) (2,3.477661726)
+    };
+    \addlegendentry{Gauss-Seidel}
+
+    % 500x500
+    \nextgroupplot[title={$\bm{500\times500}$}]
+    \addplot[blue, thick, mark=square*] coordinates {
+        (0,244.7120235) (1,78.94342663) (2,46.10924734)
+    };
+    \addplot[red, thick, mark=triangle*] coordinates {
+        (0,141.8409454) (1,65.37383351) (2,65.26374128)
+    };
+
+    % 1000x1000
+    \nextgroupplot[title={$\bm{1000\times1000}$}]
+    \addplot[blue, thick, mark=square*] coordinates {
+        (0,934.3268446) (1,329.4987461) (2,167.6344192)
+    };
+    \addplot[red, thick, mark=triangle*] coordinates {
+        (0,665.3313748) (1,298.9989186) (2,299.1910497)
+    };
+
+    % 2000x2000
+    \nextgroupplot[title={$\bm{2000\times2000}$}]
+    \addplot[blue, thick, mark=square*] coordinates {
+        (0,3531.368113) (1,1475.301963) (2,1056.854319)
+    };
+    \addplot[red, thick, mark=triangle*] coordinates {
+        (0,2538.400803) (1,1178.30409) (2,1166.116814)
+    };
+
+    \end{groupplot}
+    \end{tikzpicture}
+    \end{threeparttable}
+    \caption{Serial runtime of Jacobi and Gauss-Seidel at each optimisation level, by grid size.}
+    \label{fig:serialoptimisations}
+\end{figure}
+
+\subsubsection{Parallel version}
+Next, we will perform the same set of tests but with a parallel version of this code (\code{jacobiParallel.c}). We will keep the same tolerance and parameters established in Section \ref{sec:serial}. Table \ref{tab:parallel} shows us the results from the parallel runs, divided by optimisations and by the number of threads, also including the Gauss-Seidel algorithm to continue our observations on the differences with Jacobi, this time using the Red-Black Ordering technique. 
+\begin{landscape}
+\thispagestyle{lscape}
+\begin{table}[H]
+    \centering
+    \small
+    \setlength{\tabcolsep}{4pt}
+    \begin{threeparttable}
+    \begin{tabular}{|c|c|c|c|c|c|c|c|c|}
+        \hline
+        \multirow{2}{*}{\textbf{Size}} & \multirow{2}{*}{\textbf{Algorithm}} & \multirow{2}{*}{\textbf{Optimisation}} & \multirow{2}{*}{\textbf{Iterations}} & \multirow{2}{*}{\textbf{Max Diff.}} & \multicolumn{4}{c|}{\textbf{Time by number of threads}\tnote{*}} \\
+        \cline{6-9}
+        &&&&& \textbf{1} & \textbf{2} & \textbf{4} & \textbf{8} \\
+        \hline
+        \multirow{6}{*}{\bm{$200\times200$}} & \multirow{3}{*}{\textbf{Jacobi}} & -O0 & 24{\small,}844 & 0.0000999916 & 12.82701504 & 6.846692401 & 3.766515852 & 2.214384559 \\
+        && -O1 & 24{\small,}844 & 0.0000999916 & 2.128411879 & 1.153853424 & 0.630021223 & 0.44926961 \\
+        && -O2 & 24{\small,}844 & 0.0000999916 & 2.119185654 & 1.138447334 & 0.624065378 & 0.392989886 \\
+        \cline{2-9}
+        &\multirow{3}{*}{\textbf{Gauss-Seidel}} & -O0 & 15{\small,}260 & 0.0000999876 & 6.978410629 & 3.75053396 & 2.086924379 & 1.230661128 \\
+        && -O1 & 15{\small,}260 & 0.0000999876 & 1.101665653 & 0.590803885 & 0.345693918 & 0.235619345 \\
+        && -O2 & 15{\small,}260 & 0.0000999876 & 1.076782022 & 0.580608114 & 0.339387978 & 0.231034992 \\
+        \hline
+        \multirow{6}{*}{\bm{$500\times500$}} & \multirow{3}{*}{\textbf{Jacobi}} & -O0 & 60{\small,}814 & 0.0000999987 & 194.7285516 & 97.95313995 & 51.7670293 & 29.48147176 \\
+        && -O1 & 60{\small,}814 & 0.0000999987 & 32.49326299 & 16.45539956 & 8.915256828 & 5.312556528 \\
+        && -O2 & 60{\small,}814 & 0.0000999987 & 32.57550542 & 16.54796809 & 8.881788174 & 5.583685787 \\
+        \cline{2-9}
+        &\multirow{3}{*}{\textbf{Gauss-Seidel}} & -O0 & 48{\small,}347 & 0.0000999984 & 136.4001508 & 68.92842528 & 36.46163774 & 21.11066964 \\
+        && -O1 & 48{\small,}347 & 0.0000999984 & 24.34772998 & 12.44122695 & 7.059521088 & 4.054381269 \\
+        && -O2 & 48{\small,}347 & 0.0000999984 & 23.40692606 & 11.98936972 & 6.773587471 & 3.947049405 \\
+        \hline
+        \multirow{6}{*}{\bm{$1000\times1000$}} & \multirow{3}{*}{\textbf{Jacobi}} & -O0 & 60{\small,}330 & 0.0000999996 & 810.8340673 & 404.9977537 & 220.9755109 & 127.8393426 \\
+        && -O1 & 60{\small,}330 & 0.0000999996 & 125.4949893 & 66.38080082 & 36.27012728 & 21.1183064 \\
+        && -O2 & 60{\small,}330 & 0.0000999996 & 124.9658817 & 66.19950657 & 35.84627959 & 20.87534946 \\
+        \cline{2-9}
+        &\multirow{3}{*}{\textbf{Gauss-Seidel}} & -O0 & 58{\small,}613 & 0.0000999984 & 660.2250024 & 347.0745338 & 189.6942949 & 109.6451038 \\
+        && -O1 & 58{\small,}613 & 0.0000999984 & 99.36547156 & 52.37682957 & 28.64277856 & 16.64976902 \\
+        && -O2 & 58{\small,}613 & 0.0000999984 & 97.6074786 & 51.46775215 & 28.16319326 & 16.38604501 \\
+        \hline
+        \multirow{6}{*}{\bm{$2000\times2000$}} & \multirow{3}{*}{\textbf{Jacobi}} & -O0 & 60{\small,}515 & 0.0000999987 & 3171.47028 & 1661.829038 & 933.7398504 & 473.9697931 \\
+        && -O1 & 60{\small,}515 & 0.0000999987 & 803.4830973 & 422.082924 & 266.3062333 & 233.4147709 \\
+        && -O2 & 60{\small,}515 & 0.0000999987 & 761.5714988 & 420.8807583 & 263.7670044 & 226.9768738 \\
+        \cline{2-9}
+        &\multirow{3}{*}{\textbf{Gauss-Seidel}} & -O0 & 60{\small,}515 & 0.0000999998 & 2728.427762 & 1374.90498 & 765.2559847 & 423.0383263 \\
+        && -O1 & 60{\small,}515 & 0.0000999998 & 478.9917707 & 259.6669921 & 161.8769244 & 125.8067303 \\
+        && -O2 & 60{\small,}515 & 0.0000999998 & 488.2609922 & 258.2948647 & 152.8137924 & 122.2585677 \\
+        \hline
+    \end{tabular}
+    \begin{tablenotes}\footnotesize
+        \item[*] In seconds, averaged from 5 runs. Measured on the University of Greenwich's HPC computer, node \code{gm-hpc2-node027}
+    \end{tablenotes}
+    \end{threeparttable}
+    \caption{Parallelised results}
+    \label{tab:parallel}
+\end{table}
+\end{landscape}
+
+\subsubsection{Speedup}
+\begin{notebox}[Note on the serial baseline]
+The parallel Jacobi implementation merges the update and maximum-difference
+loops into a single pass, and the parallel Gauss-Seidel uses red-black ordering as shown in Listing \ref{lst:pgauss}.
+
+The serial versions do neither, so the absolute speedup and efficiency figures
+are inflated, particularly at \texttt{-O1} and \texttt{-O2}. Relative speedup,
+using the 1-thread runtime as the baseline, gives a fairer view of scaling.
+
+We discovered this late whilst making the efficiency calculations against the serial baselines, rather than retroactively correct my initial thoughts we deemed it more accurate to leave them as is, keeping the thought process as it was. 
+\end{notebox}
+
+Given this data we can now calculate the speedup against the number of threads ($P$) for each optimisation and algorithm. We will calculate the Speedup using Equation \ref{eq:speedup}.
+\begin{equation}
+\label{eq:speedup}
+    S_p = {t_1}/{t_P}
+\end{equation}
+
+Where $t_1$ is the time the parallel program takes to run with 1 processor, in our case given the data collated in Table \ref{tab:serial} we will calculate both absolute speed, using the serial time as our absolute $t_1$ and relative speed using the actual parallel run with 1 processor. 
+
+Starting with the $200\times200$ problem size, Figure \ref{fig:speedup200a} shows us a different picture than what we saw in Figure \ref{fig:speedup12}. Due to the increased size, we can now observe serious gains over the serial version with super linear absolute speedups across all optimisations, except for \code{-O0} which sees mostly linear speedups for both Jacobi and Gauss-Seidel with Jacobi benefitting slightly more from more threads at this size. 
+
+Interestingly, the speedups for Jacobi \code{-O2} are also mostly linear, which contrasts a bit from Gauss-Seidel at the same optimisation level, perhaps showing how efficient serial Gauss-Seidel is as opposed to what we can observe in Figure \ref{fig:speedup200r}, where Gauss-Seidel at the same optimisation level does not see super linear relative speedups and indeed every other optimisation level and algorithm see relatively similar speedups on a relative level, highlighting the effects of parallelising your code even when only using 1 thread.
+
+\speedupfigure{200\times200\, Absolute\, speed}{fig:speedup200a}{
+    \speedupline{jc0}{Jacobi -O0}{17.10534469}{6.846692401}{3.766515852}{2.214384559}
+    \speedupline{jc1}{Jacobi -O1}{5.260117013}{1.153853424}{0.630021223}{0.44926961}
+    \speedupline{jc2}{Jacobi -O2}{3.028622033}{1.138447334}{0.624065378}{0.392989886}
+    \speedupline{gs0}{Gauss-Seidel -O0}{7.640429733}{3.75053396}{2.086924379}{1.230661128}
+    \speedupline{gs1}{Gauss-Seidel -O1}{3.495393018}{0.590803885}{0.345693918}{0.235619345}
+    \speedupline{gs2}{Gauss-Seidel -O2}{3.477661726}{0.580608114}{0.339387978}{0.231034992}
+}{Absolute speedup of Jacobi and Gauss-Seidel for $200\times200$.}
+
+\speedupfigure{200\times200\, Relative\, speed}{fig:speedup200r}{
+    \speedupline{jc0}{Jacobi -O0}{12.82701504}{6.846692401}{3.766515852}{2.214384559}
+    \speedupline{jc1}{Jacobi -O1}{2.1284118794}{1.153853424}{0.630021223}{0.44926961}
+    \speedupline{jc2}{Jacobi -O2}{2.1191856538}{1.138447334}{0.624065378}{0.392989886}
+    \speedupline{gs0}{Gauss-Seidel -O0}{6.9784106286}{3.75053396}{2.086924379}{1.230661128}
+    \speedupline{gs1}{Gauss-Seidel -O1}{1.1016656532}{0.590803885}{0.345693918}{0.235619345}
+    \speedupline{gs2}{Gauss-Seidel -O2}{1.0767820222}{0.580608114}{0.339387978}{0.231034992}
+}{Relative speedup of Jacobi and Gauss-Seidel for $200\times200$.}
+
+Figures \ref{fig:speedup500a} and \ref{fig:speedup1000a} show similar absolute speedup trends for sizes $500\times500$ and $1000\times1000$ and Figures \ref{fig:speedup500r} and \ref{fig:speedup1000r} show the same trends for relative speedups. Gauss-Seidel in particular, at optimisations \code{-O1} and \code{-O2}, sees consistent super linear absolute speedups showing how much more efficient is Red-Black Ordering when parallelising the algorithm compared to the serial version. Joining it is Jacobi at optimisiation \code{-O1}, showing that it is the level that gains the most from adding more threads to the workload.
+
+A pattern that starts emerging as the size of the grid increases, especially when using relative speedup measurements, is that the more threads you add, the flatter the speedup seems to become. However, at these problem sizes these speedups can still be considered good, the lingering question would be "what happens when we add more threads" and if it indeed flattened or went negative we would know we were dealing with a poorly sized or fixed problem, diminishing returns were the overhead overtake any gains.
+
+\speedupfigure{500\times500\, Absolute\, speed}{fig:speedup500a}{
+    \speedupline{jc0}{Jacobi -O0}{244.7120235}{97.95313995}{51.7670293}{29.48147176}
+    \speedupline{jc1}{Jacobi -O1}{78.94342663}{16.45539956}{8.915256828}{5.312556528}
+    \speedupline{jc2}{Jacobi -O2}{46.10924734}{16.54796809}{8.881788174}{5.583685787}
+    \speedupline{gs0}{Gauss-Seidel -O0}{141.8409454}{68.92842528}{36.46163774}{21.11066964}
+    \speedupline{gs1}{Gauss-Seidel -O1}{65.37383351}{12.44122695}{7.059521088}{4.054381269}
+    \speedupline{gs2}{Gauss-Seidel -O2}{65.26374128}{11.98936972}{6.773587471}{3.947049405}
+}{Absolute speedup of Jacobi and Gauss-Seidel for $500\times500$.}
+
+\speedupfigure{500\times500\, Relative\, speed}{fig:speedup500r}{
+    \speedupline{jc0}{Jacobi -O0}{194.728551644}{97.95313995}{51.7670293}{29.48147176}
+    \speedupline{jc1}{Jacobi -O1}{32.493262985}{16.45539956}{8.915256828}{5.312556528}
+    \speedupline{jc2}{Jacobi -O2}{32.5755054194}{16.54796809}{8.881788174}{5.583685787}
+    \speedupline{gs0}{Gauss-Seidel -O0}{136.4001508118}{68.92842528}{36.46163774}{21.11066964}
+    \speedupline{gs1}{Gauss-Seidel -O1}{24.3477299754}{12.44122695}{7.059521088}{4.054381269}
+    \speedupline{gs2}{Gauss-Seidel -O2}{23.4069260584}{11.98936972}{6.773587471}{3.947049405}
+}{Relative speedup of Jacobi and Gauss-Seidel for $500\times500$.}
+
+\speedupfigure{1000\times1000\, Absolute\, speed}{fig:speedup1000a}{
+    \speedupline{jc0}{Jacobi -O0}{934.3268446}{404.9977537}{220.9755109}{127.8393426}
+    \speedupline{jc1}{Jacobi -O1}{329.4987461}{66.38080082}{36.27012728}{21.1183064}
+    \speedupline{jc2}{Jacobi -O2}{167.6344192}{66.19950657}{35.84627959}{20.87534946}
+    \speedupline{gs0}{Gauss-Seidel -O0}{665.3313748}{347.0745338}{189.6942949}{109.6451038}
+    \speedupline{gs1}{Gauss-Seidel -O1}{298.9989186}{52.37682957}{28.64277856}{16.64976902}
+    \speedupline{gs2}{Gauss-Seidel -O2}{299.1910497}{51.46775215}{28.16319326}{16.38604501}
+}{Absolute speedup of Jacobi and Gauss-Seidel for $1000\times1000$.}
+
+\speedupfigure{1000\times1000\, Relative\, speed}{fig:speedup1000r}{
+    \speedupline{jc0}{Jacobi -O0}{810.8340673266}{404.9977537}{220.9755109}{127.8393426}
+    \speedupline{jc1}{Jacobi -O1}{125.4949893022}{66.38080082}{36.27012728}{21.1183064}
+    \speedupline{jc2}{Jacobi -O2}{124.965881737}{66.19950657}{35.84627959}{20.87534946}
+    \speedupline{gs0}{Gauss-Seidel -O0}{660.2250023518}{347.0745338}{189.6942949}{109.6451038}
+    \speedupline{gs1}{Gauss-Seidel -O1}{99.36547156}{52.37682957}{28.64277856}{16.64976902}
+    \speedupline{gs2}{Gauss-Seidel -O2}{97.6074786018}{51.46775215}{28.16319326}{16.38604501}
+}{Relative speedup of Jacobi and Gauss-Seidel for $1000\times1000$.}
+
+At sizes $2000\times2000$ however, the picture starts to change. Figures \ref{fig:speedup2000a} and \ref{fig:speedup2000r} are perhaps the most interesting ones out of the measurements we have collected in this report. 
+
+Absolute speeds remain super linear for 2 and 4 cores with the usual ones (Gauss-Seidel at \code{-O1} and \code{-O2} and Jacobi at \code{-O1}) however we observe a pronounced flattening at 8 threads, still an increase of course, but a trend that might indicate that more threads may end up hurting speedups if we kept adding them. Indeed, Figure \ref{fig:speedup2000r} shows this trend stands at 8 threads and most likely would continue beyond that count. 
+
+\speedupfiguretwo{2000\times2000\, Absolute\, speed}{fig:speedup2000a}{
+    \speedupline{jc0}{Jacobi -O0}{3531.368113}{1661.829038}{933.7398504}{473.9697931}
+    \speedupline{jc1}{Jacobi -O1}{1475.301963}{422.082924}{266.3062333}{233.4147709}
+    \speedupline{jc2}{Jacobi -O2}{1056.854319}{420.8807583}{263.7670044}{226.9768738}
+    \speedupline{gs0}{Gauss-Seidel -O0}{2538.400803}{1374.90498}{765.2559847}{423.0383263}
+    \speedupline{gs1}{Gauss-Seidel -O1}{1178.30409}{259.6669921}{161.8769244}{125.8067303}
+    \speedupline{gs2}{Gauss-Seidel -O2}{1166.116814}{258.2948647}{152.8137924}{122.2585677}
+}{Absolute speedup of Jacobi and Gauss-Seidel for $2000\times2000$.}
+
+\speedupfigure{2000\times2000\, Relative\, speed}{fig:speedup2000r}{
+    \speedupline{jc0}{Jacobi -O0}{3171.4702801792}{1661.829038}{933.7398504}{473.9697931}
+    \speedupline{jc1}{Jacobi -O1}{803.4830972562}{422.082924}{266.3062333}{233.4147709}
+    \speedupline{jc2}{Jacobi -O2}{761.5714987956}{420.8807583}{263.7670044}{226.9768738}
+    \speedupline{gs0}{Gauss-Seidel -O0}{2728.4277620156}{1374.90498}{765.2559847}{423.0383263}
+    \speedupline{gs1}{Gauss-Seidel -O1}{478.9917707066}{259.6669921}{161.8769244}{125.8067303}
+    \speedupline{gs2}{Gauss-Seidel -O2}{488.2609921546}{258.2948647}{152.8137924}{122.2585677}
+}{Relative speedup of Jacobi and Gauss-Seidel for $2000\times2000$.}
+
+Another interesting observation is the unoptimised trends of both algorithms up to this point. It seems like they edge closer and closer to becoming perfectly linear as the grid size becomes bigger. 
+
+This triggered some curiosity, and we decided to calculate the efficiency the $2000\times2000$ runs using the $t_1$ as baseline using equation \ref{eq:efficiency}.
+\begin{equation}
+\label{eq:efficiency}
+    E_p=S_p / P
+\end{equation}
+
+The results in Figure \ref{fig:efficiency2000} shows us that at any level of optimistation higher than none we lose efficiency the more threads we add, at 8 cores we are already hitting around 40\% of useful work per thread so more threads would end up incurring in overhead penalties as they would be setting up parallel regions, reductions, etc. whilst only doing a small \% of the work.
+
+Unoptimised code holds much better in efficiency, most likely due to spending more time doing arithmetic, which lends itself to spliting cleanly across threads, as opposed to being memory bound in the optimised versions where threads remain idle waiting for data. The tradeoff, of course, is execution time.
+
+\efficiency{Efficiency}{fig:efficiency2000}{
+    \efficiencyline{jc0}{Jacobi -O0}{3171.4702801792}{1661.829038}{933.7398504}{473.9697931}
+    \efficiencyline{jc1}{Jacobi -O1}{803.4830972562}{422.082924}{266.3062333}{233.4147709}
+    \efficiencyline{jc2}{Jacobi -O2}{761.5714987956}{420.8807583}{263.7670044}{226.9768738}
+    \efficiencyline{gs0}{Gauss-Seidel -O0}{2728.4277620156}{1374.90498}{765.2559847}{423.0383263}
+    \efficiencyline{gs1}{Gauss-Seidel -O1}{478.9917707066}{259.6669921}{161.8769244}{125.8067303}
+    \efficiencyline{gs2}{Gauss-Seidel -O2}{488.2609921546}{258.2948647}{152.8137924}{122.2585677}
+}{Efficiency of Jacobi and Gauss-Seidel for $2000\times2000$.}
+
+
+
+\section{Parallel processing using Cloud computing}
+\subsection{Introduction}
+Our small consultancy has found itself considering the future of our computing strategy. 
+Our company consists of 65 consultants, who each accrue approximately $\approx2{\small,}400$ CPU-hours a month, making a combined $65\times2{\small,}400\approx156{\small,}000$ CPU-hours a month in total.
+
+In this proposal, we seek to illustrate the differences between investing in an on-premises High Performance Compute (HPC) cluster and using the major cloud providers Microsoft Azure, Amazon Web Services (AWS) and Google Cloud for our compute needs in the hopes that it will allow us to make more informed decisions. 
+
+\subsection{Proposal}
+\subsubsection{Commercial providers}
+When it comes down to High Performance Computing or HPC, there isn't a shortage of choices, both for on-premise options and cloud computing providers. 
+
+We have narrowed it down to the "main three" of the tech world, Azure, AWS and Google. This is by no means the only providers available out there and, were we to choose the PaaS or IaaS cloud models, we would advise a deeper dive into the many providers out there. Particularly, in this day and age of cyber warfare and lukewarm relations with the USA, it might be advisable to not put all our infrastructure under these US based companies and we might want to adopt a multi-cloud strategy instead with private and UK/EU based companies' cloud services.
+
+With that said, this is meant to be a holistic view of the main differences between providers, with special emphasis on the differences between on-premises and cloud. 
+
+\paragraph{On-premises HPC}
+An on-premise solution is, perhaps, the most expensive option to consider but by no means one we should be quick to discard. 
+
+The main advantage is without a doubt \textbf{control}, fine grained control of the hardware, obtaining exactly what we need in terms of, of where that hardware is located, how it is networked, its security, etc. 
+
+Ironically, the main disadvantages are the same. Due to that control, we now need to consider \textbf{power consumption and cooling}, \textbf{IT staff and expertise} to configure and run these machines, \textbf{software licenses and manual upgrades}, \textbf{facility space}, \textbf{management}, and, of course, \textbf{downtime cost} when performing said management \parencite{redoak_tco}. 
+
+The cost of hardware alone can easily run into the $\pounds100$s of thousands fairly easily, with singular blades costing anything from $\pounds5$ thousand to $\pounds25$ thousand \parencite{dell_r260, dell_r770} and can easily exceed that for more powerful or specialized machines, or if the market fluctuates in negative directions like the present global memory supply shortage \parencite{wiki_memory_shortage} triggered by the advent of AI into the mainstream. 
+
+\paragraph{Cloud Computing}
+Cloud computing is a great option to consider due to its flexibility and relative ease to set up, with models like Infrastructure as a Service (IaaS), Platform as a Service (PaaS), Software as a Service (SaaS) or even Serverless computing, the worries of choosing and maintaining hardware, software, and key infrastructure are offloaded onto the provider; we would "only" worry about our computational jobs. 
+
+This makes setting up a cloud environment not only faster, but also generally more secure and compliant, since its in the best interest of providers to keep a secure, compliant and reliant service. It is worth noting that under certain models with shared responsibility you are still in charge of your own configuration so whilst the service is secure, your own set up might not necessarily be. 
+
+Thanks to the wide spread of the big providers, having data centers all over the world, resiliency and redundancy are also one of its biggest selling points. 
+
+Another thing to keep in mind is that, as we scale our operations, doing so on the cloud is done in a matter of minutes as opposed to provisioning the hardware ourselves, not only that but scaling can be done horizontally much easier than on-premises. 
+
+Relatively speaking, cost is also on the side of cloud computing as the biggest cost pertaining to on-premises setups, hardware and personnel, is heavily reduced, though you still need people skilled in cloud and DevOps environments. 
+That is not to say there are not some disadvantages to cost, whilst generally cheaper, they can also be more unpredictable and harder to manage due to the various ways providers run their pricing. 
+
+Among providers that are of interest for our HPC needs, the following are the most prominent ones:
+
+{\textbf{Microsoft Azure}\par}
+Azure is the Microsoft cloud computing platform, long established and a significant player in the cloud market with 19\% \parencite{syn_cloud} of the market share, its main advantages include: 
+\begin{itemize}
+    \item A wide variety of hardware options specifically catered to HPC and the kinds of calculations and simulations our company operates with. The  HBv5 VM \parencite{azure_hpc} is an example of such options.
+    \item For batch processing Azure has Azure Batch, a scheduler thath as no extra charge, CycleCloud and CycleCloud Workspace for Slurm which we can use to keep our existing Slurm workflow making migrating to Azure easier \parencite{azure_batch}.
+    \item Long established and well integrated with other Microsoft products like Office 365 and Entra ID (previously Active Directory) which many companies already use.
+\end{itemize}
+
+The main disadvantages with Azure, and indeed Microsoft products, is inherent vendor lock in. It is a good ecosystem, however, if a service goes down there is a high chance ancillary services may go down as well.  
+
+Other disadvantages include limitations on certain VMs regions and needing quota requests (meaning scaling may not be instant), and cost management can get quite complex.
+
+
+{\textbf{Amazon Web Services}\par}
+AWS is Amazon's cloud computing platform, and currently the largest in the market, with a share of 26\% \parencite{syn_cloud}, it has probably the most mature and widest set of HPC Services making it one of its main advantages, as well as having:
+\begin{itemize}
+    \item AWS Batch for high-throughput (or loosely coupled) jobs, with ParallelCluster and Parallel Computer Service covering tightly coupled MPI work \parencite{amazon}.
+    \item Improved networking, including the Elastic Fabric Adapter (EFA) which uses OS-bypass networking at no extra cost and provides improved scaling compared to Elastic Network Adapter (ENA). Ideal for MPI code, requiring little to no modification \parencite{aws_efa}. 
+\end{itemize}
+
+AWS suffers slightly from its maturity, it is both an advantage because products are well documented and supported but navigating the abundance of different service can be daunting and require the help of specialised consultants. Worth noting that, not unlike Azure, cost management can also be complex and, if our workload involves moving data out of the cloud network, AWS charges can add up. 
+
+{\textbf{Google Cloud}\par}
+Google Cloud is perhaps the "newest" cloud platform of the big three but by no means a small presence, increasing year on year it sits at 16\% market share as of 2026 \parencite{syn_cloud}.
+Google's main advantages are: 
+\begin{itemize}
+    \item A robust, albeit more limited, selection of compute-optimised machines, like H4D and H3 VMs which have Simultaneous multi-threading (SMT) disabled, so each vCPU is a full core \parencite{goog_machine}.
+    \item Its tools and pricing options, the Cluster Toolkit deploys a Slurm cluster in minutes, Spot VMs (which use spare capacity) come at up to 91\% off the cost of normal VMs for fault-tolerant work, and Committed Use Discounts and the Dynamic Workload Scheduler offer economical options to run intensive workloads \parencite{goog_hpc}.
+\end{itemize}
+
+Google's main disadvantage is its relatively small HPC ecosystem, with fewer HPC instance types and regions and fewer third-party vendors that support it. A reputation factor should also not be overlooked, as Google is known to stop services that underperform, there are no guarantees this would not occur in the cloud space.  
+
+\subsubsection{Costs}
+To compare costs between cloud providers and on-premise we will make an approximation given our monthly hours and CPU-hours.
+If a month is roughly $730$ hours and we estimated around $156{\small,}000$ CPU-hours in total we can divide this by the hours and get the amount of cores we'd use if we were running at 100\% capacity 24/7. 
+\begin{equation}
+    \frac{CPU\,Hours/month}{Hours/month}\approx 214\, Cores
+\end{equation}
+\begin{equation}
+    \frac{156{\small,}000}{730}\approx 214
+\end{equation}
+
+Given that no system truly runs at 100\%, we can allow some wiggle room for around 70-80\% utilisation ($214\div0.75\approx285/300\, Cores$) so we will make it a round $300$ cores for this cost calculation exercise for the on-premises estimates. We will also allow at least 1 extra node for redundancy. 
+
+For the cloud instances we will calculate the estimate node-hours a month with the following equation.
+\begin{equation}
+    \frac{CPU\, Hours/month}{N^o\, Cores/vCPUs}\approx Node\texttt{-}hours/month
+\end{equation}
+
+At a glance, observing Table \ref{tab:costs}, it may look like cloud computing is a no-brainer, if we add up the cost of only 3 nodes for our powerful on-premise solution we get a cost of $120{\small,}733$ just for the hardware, this does not include the cost to run it, personnel cost to maintain it, physical space costs, etc. A huge upfront cost compared to the relatively lighter monthly costs for cloud alternatives. 
+
+However, these are essentially capital one-off costs we can amortise it over the years, at just 3 years the cost becomes $\pounds120{\small,}733 ÷ 36 \approx \pounds3{\small,}354/month$. Spread it over 5 and it turns into $\approx \pounds2{\small,}012/month$ painting a different picture altogether. Of course, we need to keep in mind other costs we haven't covered as we explained above, however, the principle stands.
+
+Cloud compute, whilst cheaper up front and quicker to set up can also incur in hefty costs at the end of the year, the seemingly cheapest option in Table \ref{tab:costs}, AWS, ends up being over $ \$75{\small,}000$ a year, at 3, we would be looking at over $\$225{\small,}000$ in computing costs. Moreover, just like with the on-premises options, there are other prices we haven't considered like storage for inputs and results, egress fees, a head or login node, and any support plans we might need. 
+
+Of course, this also assumes 24/7 100\% CPU usage over a period of years which is not very realistic. There are other factors to consider, like loyalty discounts, first time offers, etc. Factoring everything, the choice between on-premises and cloud services is far more nuanced than initially thought. 
+
+\begin{table}[H]
+    \centering
+    \begin{threeparttable}
+    \renewcommand{\tabularxcolumn}[1]{m{#1}}
+    \renewcommand{\arraystretch}{1.3}
+    \newcolumntype{C}[1]{>{\hsize=#1\hsize\linewidth=\hsize\centering\arraybackslash}X}
+    \begin{tabularx}{\textwidth}{|C{1.6}|C{0.7}|C{1.0}|C{0.8}|C{0.9}|}
+        \hline
+        \textbf{Platform} & \textbf{Cores per node} & \textbf{Price} & \textbf{Quantity} & \textbf{Estimated cost} \\
+        \hline
+        \textbf{On-premises}\tnote{1} \newline {\footnotesize Dell PowerEdge R7625, $2\times$ AMD EPYC 9654}
+            & 192
+            & \pounds40{\small,}244.41 \newline {\footnotesize per node, one-off}
+            & 3 \newline {\footnotesize nodes}
+            & \pounds120{\small,}733.23 \newline {\footnotesize one-off} \\
+        \hline
+        \textbf{Azure}\tnote{2} \newline {\footnotesize HB176rs v4 (EPYC Genoa-X)}
+            & 176
+            & \$9.360 \newline {\footnotesize per hour}
+            & 886.4 \newline {\footnotesize node-hours}
+            & \$8{\small,}296.36 \newline {\footnotesize per month} \\
+        \hline
+        \textbf{AWS}\tnote{3} \newline {\footnotesize hpc7a.96xlarge (EPYC Genoa)}
+            & 192
+            & \$7.7252 \newline {\footnotesize per hour}
+            & 812.5 \newline {\footnotesize node-hours}
+            & \$6{\small,}276.73 \newline {\footnotesize per month} \\
+        \hline
+        \textbf{Google Cloud}\tnote{4} \newline {\footnotesize h4d-standard-192 (EPYC Turin)}
+            & 192
+            & \$8.4046 \newline {\footnotesize per hour}
+            & 812.5 \newline {\footnotesize node-hours}
+            & \$6{\small,}828.74 \newline {\footnotesize per month} \\
+        \hline
+    \end{tabularx}
+    \begin{tablenotes}\footnotesize
+        \item[1] \parencite{dell_r7625}
+        \item[2] \parencite{azure_pricing}
+        \item[3] \parencite{aws_pricing}
+        \item[4] \parencite{goog_pricing}
+    \end{tablenotes}
+    \end{threeparttable}
+    \caption{Estimated compute costs}
+    \label{tab:costs}
+\end{table}
+
+\subsubsection{Estimates}
+In the interest of shining a more accurate light over whether our company should use on-premises or cloud services, we will be performing some estimations with data from real work our company undertakes.
+
+We will be using our typical 2D heat diffusion solving calculations over a $2000\times2000$ grid, a fairly computationally intensive operation we run quite often. Table \ref{tab:sample} contains the sample data we will be using as basis for our estimation. 
+
+\begin{table}[H]
+    \centering
+    \small
+    \setlength{\tabcolsep}{4pt}
+    \begin{threeparttable}
+    \begin{tabular}{|c|c|c|c|c|c|c|}
+        \hline
+        \multirow{2}{*}{\textbf{Size}} & \multirow{2}{*}{\textbf{Algorithm}} & \multirow{2}{*}{\textbf{Optimisation}} & \multicolumn{4}{c|}{\textbf{Time by number of threads}} \\
+        \cline{4-7}
+        &&& \textbf{1} & \textbf{2} & \textbf{4} & \textbf{8} \\
+        \hline
+        \multirow{3}{*}{\bm{$2000\times2000$}} & \multirow{3}{*}{\textbf{Jacobi}} & -O0 & 3171.47028 & 1661.829038 & 933.7398504 & 473.9697931 \\
+        && -O1 & 803.4830973 & 422.082924 & 266.3062333 & 233.4147709 \\
+        && -O2 & 761.5714988 & 420.8807583 & 263.7670044 & 226.9768738 \\
+        \hline
+    \end{tabular}
+    \end{threeparttable}
+    \caption{Sample data}
+    \label{tab:sample}
+\end{table}
+
+
+\subsection{Conclusion}
+\newpage 
+
+\printbibliography
+\addcontentsline{toc}{section}{References}
+\newpage 
+
+\section*{Appendix A: Declaration of AI use}
+\addcontentsline{toc}{section}{Appendix A: Declaration of AI use}
+\newpage
+\section*{Appendix B: Screenshots}
+\addcontentsline{toc}{section}{Appendix B: Screenshots}
+\label{ap:B}
+This appendix contains relevant screenshots to support the various exercises in this coursework. 
+\begin{figure}[H]
+    \centering
+    \includegraphics[width=\textwidth]{12serial.png}
+    \caption{$12\times12$ serial run}
+    \label{fig:12s}
+\end{figure}
+\begin{figure}[H]
+    \centering
+    \includegraphics[width=\textwidth]{12p1.png}
+    \caption{$12\times12$ parallel run with 1 thread}
+    \label{fig:12p1}
+\end{figure}
+\begin{figure}[H]
+    \centering
+    \includegraphics[width=\textwidth]{12p2.png}
+    \caption{$12\times12$ parallel run with 2 threads}
+    \label{fig:12p2}
+\end{figure}
+\begin{figure}[H]
+    \centering
+    \includegraphics[width=\textwidth]{12p4.png}
+    \caption{$12\times12$ parallel run with 4 threads}
+    \label{fig:12p4}
+\end{figure}
+\begin{figure}[H]
+    \centering
+    \includegraphics[width=\textwidth]{12p8.png}
+    \caption{$12\times12$ parallel run with 8 threads}
+    \label{fig:12p8}
+\end{figure}
+\begin{figure}[H]
+    \centering
+    \includegraphics[width=\textwidth]{12gss.png}
+    \caption{$12\times12$ Gauss-Seidel serial run}
+    \label{fig:12gss}
+\end{figure}
+\begin{figure}[H]
+    \centering
+    \includegraphics[width=\textwidth]{12gs1.png}
+    \caption{$12\times12$ Gauss-Seidel parallel run with 1 thread}
+    \label{fig:12g1}
+\end{figure}
+\begin{figure}[H]
+    \centering
+    \includegraphics[width=\textwidth]{12gs2.png}
+    \caption{$12\times12$ Gauss-Seidel parallel run with 2 threads}
+    \label{fig:12g2}
+\end{figure}
+\begin{figure}[H]
+    \centering
+    \includegraphics[width=\textwidth]{12gs4.png}
+    \caption{$12\times12$ Gauss-Seidel parallel run with 4 threads}
+    \label{fig:12g4}
+\end{figure}
+\begin{figure}[H]
+    \centering
+    \includegraphics[width=\textwidth]{12gs8.png}
+    \caption{$12\times12$ Gauss-Seidel parallel run with 8 threads}
+    \label{fig:12g8}
+\end{figure}
+\begin{figure}[H]
+    \centering
+    \includegraphics[width=\textwidth]{SlurmRuns.png}
+    \caption{SLURM run for $2000\times2000$ sizes}
+    \label{fig:slurm1}
+\end{figure}
+\begin{figure}[H]
+    \centering
+    \includegraphics[width=\textwidth]{SlurmRunsDummy.png}
+    \caption{SLURM queue running jacobiParallel.c}
+    \label{fig:slurm1}
+\end{figure}
+\begin{figure}[H]
+    \centering
+    \includegraphics[width=\textwidth]{SlurmRunsDummyRunning.png}
+    \caption{SLURM accounting running jacobiParallel.c}
+    \label{fig:slurm1}
+\end{figure}
+\newpage 
+
+\section*{Appendix C: Raw performance results}
+\addcontentsline{toc}{section}{Appendix C: Raw performance results}
+\end{document}
